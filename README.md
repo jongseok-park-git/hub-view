@@ -12,3 +12,5 @@
 - 비밀값(Settings → Secrets and variables → Actions): `SITE_PASSWORD`, `VIEWER_EMAIL`, `EXCLUDE_MENUS`(선택, 쉼표), `DATA_REPO`, `CODE_REPO`, `DATA_DEPLOY_KEY`, `CODE_DEPLOY_KEY`
 - 비밀번호 바꾸기: `SITE_PASSWORD` 를 바꾼 뒤 Actions → 보기 페이지 만들기 → Run workflow. 예전 링크는 바로 막히고, 새 링크를 다시 보내야 합니다.
 - 보는 사람 바꾸기: `VIEWER_EMAIL` 을 바꾼 뒤 Run workflow.
+- 20분 확인이 멈췄을 때: 공개 저장소는 60일 동안 활동이 없으면 깃허브가 예약 실행을 멈춥니다. Actions → 보기 페이지 만들기 → 노란 알림의 Enable workflow 를 누르면 다시 돌아갑니다(빈 커밋 같은 자동 연장은 깃허브 이용약관상 하지 않습니다).
+- 예약 실행은 깃허브 사정에 따라 몇 분 늦거나 건너뛸 수 있습니다. 건너뛰어도 다음 확인이 바뀐 것을 모두 반영합니다.
