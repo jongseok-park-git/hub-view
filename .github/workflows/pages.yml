@@ -40,13 +40,30 @@ jobs:
         env:
           DATA_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
           CODE_KEY: ${{ secrets.CODE_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           install -m 700 -d "$HOME/.ssh"
           printf '%s\n' "$DATA_KEY" > "$HOME/.ssh/data_key"
           printf '%s\n' "$CODE_KEY" > "$HOME/.ssh/code_key"
           chmod 600 "$HOME/.ssh/data_key" "$HOME/.ssh/code_key"
-          curl -fsSL https://api.github.com/meta | python3 -c "import json,sys; print('\n'.join('github.com ' + k for k in json.load(sys.stdin)['ssh_keys']))" > "$HOME/.ssh/known_hosts"
+          # 깃허브 SSH 서버 열쇠: 토큰을 붙여 받는다(토큰 없이 부르면 공용 실행기 IP 한도로 403 이 날 수 있음, 12-19 실제로 남).
+          # 그래도 안 되면 깃허브 문서에 공개된 열쇠를 쓴다(2026-12-19 API 값과 같음 확인).
+          # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+          if curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors --max-time 30 \
+               -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+               -o /tmp/gh_meta.json https://api.github.com/meta \
+             && python3 -c "import json; k=json.load(open('/tmp/gh_meta.json'))['ssh_keys']; assert k; print('\n'.join('github.com ' + x for x in k))" > "$HOME/.ssh/known_hosts"; then
+            echo "SSH 서버 열쇠: API"
+          else
+            printf 'github.com %s\n' \
+              'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
+              'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=' \
+              'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=' \
+              > "$HOME/.ssh/known_hosts"
+            echo "SSH 서버 열쇠: 문서에 공개된 값(API 실패)"
+          fi
+          rm -f /tmp/gh_meta.json
 
       - name: 바뀐 것 확인
         id: check
