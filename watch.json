@@ -1,0 +1,5 @@
+{
+  "_설명": "보기 페이지를 만들 때 읽는 원본 경로. 바뀌었는지 볼 때 업무 런처(tools/hubview_notify.py)와 Actions(바뀐 것 확인)가 함께 읽는다. build.py 가 새 파일을 읽게 되면 여기에도 넣는다.",
+  "data": ["menus", "menus.json", "access.json", "pc_access.json"],
+  "code": ["web/web_server.py", "web/recolor.py", "hub/theme", "hub/fonts"]
+}
