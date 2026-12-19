@@ -1,0 +1,7 @@
+_data/
+_code/
+_site/
+__pycache__/
+*.pyc
+_*.ps1
+_testkey.txt

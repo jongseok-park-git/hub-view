@@ -1,0 +1,418 @@
+# -*- coding: utf-8 -*-
+"""업무 통합 런처 · 보기 전용 페이지(암호 잠금) 만들기
+
+자료 저장소(웹 런처 자료)와 런처 코드 저장소(메뉴 목록·색·테마)를 읽어, 보는 사람 한 명이 권한을 받은 메뉴만
+메뉴마다 gzip → AES-256-GCM 으로 잠가 _site/ 에 만든다. 공개되는 것은 잠긴 파일, 빈 틀(index.html·view.html), 테마 CSS, 글꼴뿐이다.
+
+  열쇠    = PBKDF2-SHA256(비밀번호(영문 소문자·숫자만 남김), layout.json salt, 반복 횟수, 32바이트)
+  파일    = b'CDV1' + iv(12) + 암호문(끝 16바이트 태그 포함), 평문 = gzip(원문, mtime 0)
+  iv·이름 = HMAC(열쇠에서 따로 만든 키, 평문) → 같은 내용은 같은 파일 → 바뀌지 않은 메뉴는 브라우저가 다시 받지 않는다
+  메뉴 규칙 = 웹 런처와 같게(메뉴 목록·순서·하위 메뉴, PC 역할 → 웹 등록 → 개인 추가 메뉴). 관리자 전용·이 PC 프로그램·서버 화면은 뺀다.
+  큰 화면 = 웹 런처처럼 묶인 하위 화면(sf-files)과 큰 그림은 따로 잠가 두고 필요할 때 받는다.
+
+환경변수: SITE_PASSWORD, VIEWER_EMAIL (필수) / EXCLUDE_MENUS(쉼표) / DATA_DIR, CODE_DIR, OUT_DIR / TEST_PLAIN=1(로컬 시험: 잠그지 않고 CDV0)
+기록에는 개수·크기만 남긴다(공개 저장소의 실행 기록은 누구나 볼 수 있음).
+"""
+import ast
+import base64
+import datetime
+import gzip
+import hashlib
+import hmac
+import json
+import os
+import re
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get('DATA_DIR') or os.path.join(HERE, '_data')
+CODE = os.environ.get('CODE_DIR') or os.path.join(HERE, '_code')
+OUT = os.environ.get('OUT_DIR') or os.path.join(HERE, '_site')
+PLAIN = os.environ.get('TEST_PLAIN') == '1'
+LAY = json.load(open(os.path.join(HERE, 'layout.json'), encoding='utf-8'))
+SALT = bytes.fromhex(LAY['salt'])
+ITER = int(LAY.get('iterations') or 600000)
+TITLE = LAY.get('title') or '업무 통합 런처'
+KST = datetime.timezone(datetime.timedelta(hours=9))
+THEME = os.path.join(CODE, 'hub', 'theme')
+FONTS = os.path.join(CODE, 'hub', 'fonts')
+ID_RX = re.compile(r'^[a-z0-9_]{1,40}$')
+SF_RX = re.compile(rb'<script type="application/json" id="sf-files">(.*?)</script>', re.S)
+IMG_RX = re.compile(rb'(<img\b[^>]*?\bsrc=)(["\'])data:(image/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=\s]+)\2', re.I)
+IMG_MIN = 6000
+IMG_EXT = {'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif'}
+PIXEL = b'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+GOOGLE_FONT_RE = re.compile(rb'<link\b[^>]*\bhref=["\']https?://fonts\.(?:googleapis|gstatic)\.com[^>]*>\s*', re.I)
+CSS_URL_RX = re.compile(r'''url\(\s*(['"]?)/hub/(fonts|theme)/([^)'"?#]+)([^)'"]*)\1\s*\)''')
+# 보기 전용에서는 동작하지 않는 단추(런처 서버에 묻는 것)는 숨긴다 — 웹 런처 news_web.js 가 웹에서 숨기는 것과 같은 단추 + 갱신 단추·상태 줄
+STATIC_CSS = {
+    'news': '#chatBtn,#addBtn,#refreshBtn,#newsStatus{display:none!important}',
+}
+
+# 하위 화면·그림을 필요할 때 받아 푸는 도우미(웹 런처 SF_LOADER 와 같은 약속, 받는 곳만 잠긴 파일)
+LOADER = r'''<script>/* 잠긴 하위 화면·그림은 필요할 때 받아 연다 */
+(function () {
+  'use strict';
+  var ID = __ID__, MAP = __MAP__, cache = {}, keyP = null;
+  var BASE = new URL('m/' + ID + '/', location.href).href;
+  var TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+  var nativeFetch = window.fetch.bind(window), nativeOpen = window.open;
+  function b64d(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function key() {
+    if (!keyP) {
+      var k = null; try { k = localStorage.getItem('cdv.k'); } catch (e) {}
+      keyP = k ? crypto.subtle.importKey('raw', b64d(k), 'AES-GCM', false, ['decrypt']) : Promise.reject(new Error('잠겨 있습니다'));
+    }
+    return keyP;
+  }
+  function load(rel) {
+    return Promise.all([key(), nativeFetch(BASE + rel, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })])
+      .then(function (a) {
+        var b = new Uint8Array(a[1]);
+        if (b.length < 33 || b[0] !== 67 || b[1] !== 68 || b[2] !== 86 || b[3] !== 49) throw new Error('파일 형식');
+        return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(4, 16) }, a[0], b.subarray(16));
+      })
+      .then(function (pt) { return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
+  }
+  function norm(u) { u = String(u || '').split('#')[0].split('?')[0]; try { u = decodeURIComponent(u); } catch (e) {} return u.replace(/^\.\//, ''); }
+  function has(u) { return typeof u === 'string' && Object.prototype.hasOwnProperty.call(MAP, norm(u)); }
+  function get(p) {
+    if (!cache[p]) cache[p] = load('s/' + MAP[p] + '.bin').then(function (buf) { return new TextDecoder().decode(buf); })
+      .catch(function (e) { delete cache[p]; throw e; });
+    return cache[p];
+  }
+  function frag(u) { var i = String(u).indexOf('#'); return i < 0 ? '' : String(u).slice(i); }
+  function openEmbedded(u, target) {
+    var w = (target === '_self') ? window : nativeOpen.call(window, 'about:blank', target || '_blank');
+    get(norm(u)).then(function (t) {
+      var url = URL.createObjectURL(new Blob([t], { type: 'text/html;charset=utf-8' })) + frag(u);
+      if (w) w.location.href = url; else location.href = url;
+    }, function (e) { if (w && w !== window) { try { w.close(); } catch (x) {} } alert('화면을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요. (' + e.message + ')'); });
+    return w;
+  }
+  if (Object.keys(MAP).length) {
+    window.fetch = function (u, o) {
+      if (has(u)) return get(norm(u)).then(function (t) { return new Response(t, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); });
+      return nativeFetch(u, o);
+    };
+    window.open = function (u, t, f) { if (has(u)) return openEmbedded(u, t); return nativeOpen.apply(window, arguments); };
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (!a) return;
+      var h = a.getAttribute('href'); if (!has(h) || a.hasAttribute('download')) return;
+      e.preventDefault(); openEmbedded(h, a.getAttribute('target') === '_self' || !a.getAttribute('target') ? '_self' : '_blank');
+    }, true);
+    window.__singleFile = { files: Object.keys(MAP).length, lazy: true };
+  }
+  var imgs = {};
+  function showImg(el) {
+    var n = el.getAttribute('data-cdv-img'); if (!n) return;
+    el.removeAttribute('data-cdv-img');
+    if (!imgs[n]) imgs[n] = load('i/' + n + '.bin').then(function (buf) { return URL.createObjectURL(new Blob([buf], { type: TYPES[n.split('.').pop()] || '' })); })
+      .catch(function (e) { delete imgs[n]; throw e; });
+    imgs[n].then(function (url) { el.src = url; }, function () { el.setAttribute('data-cdv-img', n); });
+  }
+  var io = window.IntersectionObserver ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); showImg(e.target); } });
+  }, { rootMargin: '1200px 0px' }) : null;
+  function watch(root) {
+    if (!root || !root.querySelectorAll) return;
+    var list = root.matches && root.matches('img[data-cdv-img]') ? [root] : [];
+    list = list.concat(Array.prototype.slice.call(root.querySelectorAll('img[data-cdv-img]')));
+    list.forEach(function (el) { if (io) io.observe(el); else showImg(el); });
+  }
+  function start() {
+    watch(document);
+    new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) watch(n); }); }); })
+      .observe(document.documentElement, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  window.addEventListener('beforeprint', function () { document.querySelectorAll('img[data-cdv-img]').forEach(showImg); });
+})();</script>'''
+
+
+def say(*a):
+    print(*a, flush=True)
+
+
+def jload(path, default=None):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def norm_pw(pw):
+    """비밀번호는 영문 소문자·숫자만 본다(대문자·띄어쓰기·- 는 무시) — 화면(index.html)과 같은 규칙."""
+    return re.sub(r'[^a-z0-9]', '', (pw or '').lower())
+
+
+class Sealer:
+    def __init__(self):
+        pw = norm_pw(os.environ.get('SITE_PASSWORD'))
+        if len(pw) < 16:
+            raise SystemExit('SITE_PASSWORD 가 없거나 너무 짧습니다(영문·숫자 16자 이상)')
+        self.key = hashlib.pbkdf2_hmac('sha256', pw.encode('utf-8'), SALT, ITER, 32)
+        self.mac = hmac.new(self.key, b'cdv.iv.v1', hashlib.sha256).digest()
+        self.aes = None
+        if not PLAIN:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            self.aes = AESGCM(self.key)
+        self.count = self.bytes = 0
+
+    def name(self, raw):
+        """파일 이름(내용이 같으면 같은 이름, 열쇠 없이는 내용을 짐작할 수 없음)."""
+        return hmac.new(self.mac, b'name' + raw, hashlib.sha256).hexdigest()[:20]
+
+    def seal(self, raw):
+        z = gzip.compress(raw, compresslevel=9, mtime=0)
+        if PLAIN:
+            out = b'CDV0' + z
+        else:
+            iv = hmac.new(self.mac, b'iv' + z, hashlib.sha256).digest()[:12]
+            out = b'CDV1' + iv + self.aes.encrypt(iv, z, None)
+            if self.count == 0:                                   # 처음 한 번 되풀어 확인
+                assert gzip.decompress(self.aes.decrypt(out[4:16], out[16:], None)) == raw, '잠금 확인 실패'
+        self.count += 1
+        self.bytes += len(out)
+        return out
+
+
+HASHES = {}
+
+
+def write(path, data):
+    """파일 쓰기 + 수정 시각을 내용으로 정한다 → 내용이 같으면 깃허브 페이지 ETag 가 같아 브라우저가 다시 받지 않는다."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if isinstance(data, str):
+        data = data.encode('utf-8')
+    with open(path, 'wb') as f:
+        f.write(data)
+    h = hashlib.sha256(data).hexdigest()
+    HASHES[os.path.relpath(path, OUT).replace(os.sep, '/')] = h
+    t = 1600000000 + int(h[:7], 16)
+    os.utime(path, (t, t))
+
+
+def default_menus():
+    """웹 런처 메뉴 목록(web/web_server.py DEFAULT_MENUS) — 이름·아이콘·설명·순서·하위 메뉴 기준."""
+    src = open(os.path.join(CODE, 'web', 'web_server.py'), encoding='utf-8').read()
+    for node in ast.parse(src).body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'DEFAULT_MENUS' for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise SystemExit('메뉴 목록을 찾지 못했습니다')
+
+
+def viewer_apps(email, ids):
+    """웹 런처 perm() 과 같은 순서: PC 역할(사람 → 도메인 → 기본) → 웹 등록 → 개인 추가 메뉴."""
+    a = jload(os.path.join(DATA, 'access.json'), {}) or {}
+    p = jload(os.path.join(DATA, 'pc_access.json'), {}) or {}
+    roles = p.get('roles') or {}
+    pusers = {k.strip().lower(): v for k, v in (p.get('users') or {}).items() if '@' in k and not k.startswith('예시')}
+    droles = {k.strip().lower(): v for k, v in (p.get('domain_roles') or {}).items() if v}
+    role = pusers.get(email)
+    if not role:
+        dom = '@' + email.split('@', 1)[-1]
+        role = droles.get(dom) or droles.get(dom.lstrip('@'))
+    if not role:
+        role = p.get('default_role') or None
+    spec = roles.get(role) if role and role in roles else None
+    users = {k.strip().lower(): v for k, v in (a.get('users') or {}).items()}
+    u = users.get(email) if isinstance(users.get(email), dict) else None
+    owners = {x.strip().lower() for x in (p.get('owner_emails') or [])}
+    admins = {x.strip().lower() for x in (a.get('admins') or [])}
+    if email in owners or (spec and spec.get('admin')) or (not spec and email in admins):
+        apps = list(ids)
+    elif spec is not None:
+        sa = spec.get('apps') or []
+        apps = list(ids) if sa == '*' else [x for x in sa if x in ids]
+    elif u:
+        apps = [x for x in (u.get('apps') or []) if x in ids]
+    else:
+        raise SystemExit('보는 사람의 메뉴 권한을 찾지 못했습니다(권한 관리 등록 확인)')
+    for x in ((a.get('extra') or {}).get(email) or []):
+        if x in ids and x not in apps:
+            apps.append(x)
+    return apps, str((u or {}).get('memo') or '')
+
+
+def head_end(html, limit=3000000):
+    """진짜 </head> 위치(<script>·<style> 안의 '</head>' 글자는 건너뜀). 없으면 -1 (웹 런처와 같은 규칙)."""
+    low = html[:limit].lower()
+    i = 0
+    while True:
+        h = low.find(b'</head', i)
+        if h < 0:
+            return -1
+        for o, c in ((b'<script', b'</script'), (b'<style', b'</style')):
+            if low.rfind(o, 0, h) > low.rfind(c, 0, h):
+                j = low.find(c, h)
+                if j < 0:
+                    return -1
+                i = j + len(c)
+                break
+        else:
+            return h
+
+
+def main():
+    email = (os.environ.get('VIEWER_EMAIL') or '').strip().lower()
+    if '@' not in email:
+        raise SystemExit('VIEWER_EMAIL 이 없습니다')
+    sys.path.insert(0, os.path.join(CODE, 'web'))
+    import recolor
+    S = Sealer()
+    dm = [dict(m) for m in default_menus() if isinstance(m, dict) and ID_RX.match(str(m.get('id') or ''))]
+    ids = [m['id'] for m in dm]
+    apps, vname = viewer_apps(email, ids)
+    exclude = {x.strip() for x in (os.environ.get('EXCLUDE_MENUS') or '').split(',') if x.strip()}
+    mdir = os.path.join(DATA, 'menus')
+    have = lambda i: os.path.isfile(os.path.join(mdir, i + '.html'))
+    data_menus = jload(os.path.join(DATA, 'menus.json'), {}) or {}
+    upd = {x.get('id'): x for x in (data_menus.get('menus') or []) if isinstance(x, dict)}
+
+    # 웹 런처 /api/me 와 같은 목록 → 정적 페이지에서 못 여는 것(관리자 전용·이 PC 프로그램·서버 화면·자료 없음·뺄 메뉴)은 뺀다
+    usable = {m['id'] for m in dm if m['id'] in apps and not m.get('admin_only') and not m.get('local')
+              and m['id'] not in exclude and have(m['id'])}
+    menus = []
+    for m in dm:
+        if m['id'] not in apps or m.get('admin_only') or m.get('local') or m['id'] in exclude:
+            continue
+        item = {k: m[k] for k in ('id', 'name', 'icon', 'desc', 'parent', 'hidden') if m.get(k) not in (None, '')}
+        item['updated'] = str((upd.get(m['id']) or {}).get('updated') or '')
+        if m.get('sub'):
+            subs = [[s[0], s[1]] for s in m['sub'] if s[0] in usable]
+            if not subs:
+                continue
+            item['sub'] = subs
+        elif m['id'] not in usable:
+            continue
+        menus.append(item)
+    files = []
+    for it in menus:
+        for x in [it['id']] + [s[0] for s in it.get('sub', [])]:
+            if x in usable and x not in files:
+                files.append(x)
+    if not files:
+        raise SystemExit('보여 줄 메뉴가 없습니다')
+
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(OUT)
+
+    fonts = set()
+    css_ver = {}
+
+    def css(name):
+        """테마 CSS 를 t/ 로 복사(/hub/fonts/… → ../f/…). 있으면 ?v= 버전 글자를 돌려준다."""
+        if name in css_ver:
+            return css_ver[name]
+        src = os.path.join(THEME, name)
+        if not os.path.isfile(src):
+            css_ver[name] = None
+            return None
+
+        def rep(mm):
+            q, kind, rel, tail = mm.group(1), mm.group(2), mm.group(3), mm.group(4)
+            if kind == 'fonts':
+                fonts.add(rel)
+                return f'url({q}../f/{rel}{tail}{q})'
+            return f'url({q}{rel}{tail}{q})'
+        body = CSS_URL_RX.sub(rep, open(src, encoding='utf-8').read())
+        write(os.path.join(OUT, 't', name), body)
+        css_ver[name] = hashlib.sha256(body.encode('utf-8')).hexdigest()[:10]
+        return css_ver[name]
+
+    base_v = css('base.css')
+    shell_v = css('shell.css')
+    raw_total = parts_n = imgs_n = 0
+    for mid in files:
+        with open(os.path.join(mdir, mid + '.html'), 'rb') as f:
+            raw = f.read()
+        raw_total += len(raw)
+        html, smap = raw, {}
+        sm = SF_RX.search(html)
+        if sm:
+            try:
+                mp = json.loads(sm.group(1).decode('utf-8'))
+                out = {}
+                for k, v in mp.items():
+                    part = base64.b64decode(v)
+                    if part[:2] == b'\x1f\x8b':
+                        part = gzip.decompress(part)
+                    part = recolor.recolor(part)
+                    n = S.name(part)
+                    write(os.path.join(OUT, 'm', mid, 's', n + '.bin'), S.seal(part))
+                    out[k] = n
+                smap = out
+                html = html[:sm.start()] + html[sm.end():]
+                parts_n += len(out)
+            except Exception as e:
+                say(f'[참고] 하위 화면 나누기 실패 — 통째로 잠금 ({type(e).__name__})')
+                html, smap = raw, {}
+
+        def img(mm):
+            nonlocal imgs_n
+            b64 = re.sub(rb'\s+', b'', mm.group(4))
+            if len(b64) < IMG_MIN:
+                return mm.group(0)
+            try:
+                data = base64.b64decode(b64, validate=True)
+            except Exception:
+                return mm.group(0)
+            n = S.name(data) + '.' + IMG_EXT[mm.group(3).decode('ascii').lower()]
+            p = os.path.join(OUT, 'm', mid, 'i', n + '.bin')
+            if not os.path.isfile(p):
+                write(p, S.seal(data))
+                imgs_n += 1
+            q = mm.group(2)
+            return mm.group(1) + q + PIXEL + q + b' data-cdv-img=' + q + n.encode('ascii') + q
+
+        if b'data:image/' in html:
+            html = IMG_RX.sub(img, html)
+        html = recolor.recolor(GOOGLE_FONT_RE.sub(b'', html))
+        tag = '<meta name="robots" content="noindex,nofollow,noarchive">'
+        if STATIC_CSS.get(mid):
+            tag += f'<style>{STATIC_CSS[mid]}</style>'
+        if base_v:
+            tag += f'<link rel="stylesheet" href="t/base.css?v={base_v}" data-hub-theme>'
+        av = css(f'app-{mid}.css')
+        if av:
+            tag += f'<link rel="stylesheet" href="t/app-{mid}.css?v={av}" data-hub-theme>'
+        if smap or b'data-cdv-img=' in html:
+            tag += (LOADER.replace('__ID__', json.dumps(mid))
+                    .replace('__MAP__', json.dumps(smap, ensure_ascii=False).replace('</', '<\\/')))
+        tb = tag.encode('utf-8')
+        i = head_end(html)
+        if i < 0:
+            i = html[:600000].lower().find(b'<body')
+        html = html[:i] + tb + html[i:] if i >= 0 else tb + html
+        write(os.path.join(OUT, 'm', mid + '.bin'), S.seal(html))
+
+    for rel in sorted(fonts):
+        src = os.path.join(FONTS, *rel.split('/'))
+        if os.path.isfile(src):
+            with open(src, 'rb') as f:
+                write(os.path.join(OUT, 'f', *rel.split('/')), f.read())
+    rep = {'__SALT__': LAY['salt'], '__ITER__': str(ITER), '__TITLE__': TITLE,
+           '__BASEV__': base_v or '0', '__SHELLV__': shell_v or '0'}
+    for name, dst in (('shell.html', 'index.html'), ('view.html', 'view.html')):
+        with open(os.path.join(HERE, name), encoding='utf-8') as f:
+            s = f.read()
+        for k, v in rep.items():
+            s = s.replace(k, v)
+        write(os.path.join(OUT, dst), s)
+    write(os.path.join(OUT, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
+    write(os.path.join(OUT, '.nojekyll'), b'')
+    # ver = 메뉴 목록·화면 파일 내용이 같으면 같은 값(화면의 '새 자료' 알림은 이것이 바뀔 때만)
+    ver = hashlib.sha256(json.dumps([sorted(HASHES.items()), menus], ensure_ascii=False).encode('utf-8')).hexdigest()[:16]
+    built = datetime.datetime.now(KST).strftime('%Y-%m-%d %H:%M')
+    info = {'title': TITLE, 'viewer': vname, 'built': built, 'ver': ver, 'published': str(data_menus.get('published') or ''), 'menus': menus}
+    write(os.path.join(OUT, 'menus.bin'), S.seal(json.dumps(info, ensure_ascii=False).encode('utf-8')))
+    say(f'메뉴 화면 {len(files)}개 · 하위 화면 {parts_n}개 · 그림 {imgs_n}개 잠금 · 원본 {raw_total / 1048576:.1f}MB → '
+        f'잠긴 파일 {S.bytes / 1048576:.1f}MB · 글꼴 {len(fonts)}개 · {built}')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>불러오는 중</title>
+<style>
+html,body{height:100%;margin:0}
+body{display:flex;align-items:center;justify-content:center;background:#F1F3F6;color:#5A6472;font:14px/1.6 Pretendard,'Noto Sans KR','Malgun Gothic',system-ui,sans-serif}
+.box{text-align:center;padding:24px}
+.box b{display:block;color:#161B22;font-size:15px;margin-bottom:4px}
+.bar{width:220px;height:4px;background:#DADFE6;border-radius:2px;margin:12px auto 0;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#1F3B60;transition:width .2s}
+.box a{color:#1F3B60;font-weight:700}
+</style>
+</head>
+<body>
+<div class="box"><b id="h">불러오는 중</b><span id="t">잠긴 화면을 여는 중입니다</span><div class="bar" id="bar"><i id="p"></i></div></div>
+<script>
+(async function () {
+  'use strict';
+  var KN = 'cdv.k';
+  var h = document.getElementById('h'), t = document.getElementById('t'), p = document.getElementById('p');
+  function fail(title, msg) { h.textContent = title; t.innerHTML = msg; document.getElementById('bar').style.display = 'none'; }
+  function b64d(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function netErr(msg) { var e = new Error(msg); e.net = true; return e; }
+  var m = new URLSearchParams(location.search).get('m') || '';
+  if (!/^[a-z0-9_]{1,40}$/.test(m)) return fail('메뉴를 찾지 못했습니다', '<a href="./" target="_top">첫 화면으로</a>');
+  var k = null;
+  try { k = localStorage.getItem(KN); } catch (e) { k = null; }
+  if (!k) {
+    if (window.top === window) { location.replace('./'); return; }
+    return fail('잠겨 있습니다', '첫 화면에서 받은 링크나 비밀번호로 열어 주세요.');
+  }
+  try {
+    var key = await crypto.subtle.importKey('raw', b64d(k), 'AES-GCM', false, ['decrypt']);
+    var r;
+    try { r = await fetch('m/' + m + '.bin', { cache: 'no-cache' }); } catch (e) { throw netErr('인터넷 연결을 확인해 주세요'); }
+    if (!r.ok) throw netErr('자료를 받지 못했습니다(HTTP ' + r.status + ')');
+    var total = +(r.headers.get('content-length') || 0), buf;
+    if (r.body && total > 0) {
+      var rd = r.body.getReader(), parts = [], got = 0;
+      for (;;) {
+        var x = await rd.read();
+        if (x.done) break;
+        parts.push(x.value); got += x.value.length;
+        p.style.width = Math.min(100, Math.round(got / total * 100)) + '%';
+      }
+      buf = new Uint8Array(got);
+      var o = 0;
+      parts.forEach(function (c) { buf.set(c, o); o += c.length; });
+    } else {
+      buf = new Uint8Array(await r.arrayBuffer());
+    }
+    if (buf.length < 33 || buf[0] !== 67 || buf[1] !== 68 || buf[2] !== 86 || buf[3] !== 49) throw netErr('파일 형식이 맞지 않습니다');
+    t.textContent = '여는 중…';
+    var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(4, 16) }, key, buf.subarray(16));
+    var html = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    document.open();
+    document.write(html);
+    document.close();
+  } catch (e) {
+    if (e && e.net) return fail('불러오지 못했습니다', String(e.message || e) + '<br><a href="#" onclick="location.reload();return false">다시 시도</a>');
+    return fail('열 수 없습니다', '링크가 바뀌었습니다. <a href="./" target="_top">첫 화면</a>에서 다시 열어 주세요.');
+  }
+})();
+</script>
+</body>
+</html>

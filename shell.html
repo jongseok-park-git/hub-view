@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#17191C">
+<title>__TITLE__</title>
+<link rel="stylesheet" href="t/base.css?v=__BASEV__">
+<link rel="stylesheet" href="t/shell.css?v=__SHELLV__">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;background:var(--hub-bg,#F1F3F6);color:var(--hub-ink,#161B22);font-family:var(--hub-font,'Pretendard','Malgun Gothic',system-ui,sans-serif)}
+body.boot>aside,body.boot>main,body.boot>.gate,body.locked>aside,body.locked>main,body:not(.locked)>.gate{display:none!important}
+aside{width:240px;flex:none;background:var(--hub-card);border-right:1px solid var(--hub-line);display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:10px;padding:16px 14px 12px}
+.brand .lg{width:34px;height:34px;border-radius:50%;background:var(--hub-accent);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}.brand .lg svg{width:17px;height:17px}
+.brand b{display:block;font-size:15px}.brand small{color:var(--hub-ink3);font-size:11.5px}
+.upd{display:none;margin:0 10px 8px;border:1px solid var(--hub-line);border-radius:8px;padding:8px 10px;background:var(--hub-primary-soft);color:var(--hub-primary-text);font-size:12.5px;line-height:1.5}
+.upd.on{display:block}.upd button{font:inherit;font-weight:700;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0;margin-left:4px}
+nav{flex:1;overflow:auto;padding:6px 8px}
+nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--hub-ink);text-decoration:none;font-weight:700;font-size:14px;margin:2px 0}
+nav a:hover{background:var(--hub-soft)}
+nav a.on{background:var(--hub-soft);color:var(--hub-ink);box-shadow:inset 3px 0 0 var(--hub-accent)}nav a .ic{color:var(--hub-ink3)}nav a.on .ic{color:var(--hub-accent)}
+nav a .ic{font-size:18px;width:22px;text-align:center}
+nav a .nm{flex:1;min-width:0}
+nav a .kn{font-size:11px;font-weight:700;color:var(--hub-ink3);border:1px solid var(--hub-line);border-radius:6px;padding:0 6px;line-height:18px}
+nav a.kid{display:none;margin:1px 0 1px 22px;padding:7px 10px;font-size:13px;border-left:2px solid var(--hub-line);border-radius:0 10px 10px 0}
+nav a.kid.show{display:flex}
+nav a.kid .ic{font-size:15px;width:18px}
+.cur{margin:6px 10px 10px;border:1px solid var(--hub-line);border-radius:12px;padding:10px 12px;background:var(--hub-soft);font-size:12.5px;line-height:1.5}
+.cur b{display:block;font-size:13.5px}.cur small{display:block;color:var(--hub-ink3);margin-top:2px}
+.cur .cb{display:flex;gap:6px;margin-top:8px}
+.cur .cb button{flex:1;font:inherit;font-size:12.5px;font-weight:700;border:1px solid var(--hub-line);background:var(--hub-card);color:var(--hub-ink);border-radius:8px;padding:6px 8px;cursor:pointer}
+.cur .cb button:hover{border-color:var(--hub-primary)}
+.hint{color:var(--hub-ink3);font-size:11.5px;padding:0 14px 8px}
+.foot{border-top:1px solid var(--hub-line);padding:12px 14px;font-size:12px;color:var(--hub-ink3);line-height:1.7}
+.foot a{color:var(--hub-primary-text);font-weight:700;text-decoration:none;cursor:pointer}
+main{flex:1;position:relative;min-width:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--hub-bg)}
+.home{padding:28px 32px;overflow:auto;position:absolute;inset:0}
+.home h2{font-size:22px;margin:0 0 6px}.home p{color:var(--hub-ink3);margin:0 0 20px;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.card{background:var(--hub-card);border:1px solid var(--hub-line);border-radius:var(--hub-radius);box-shadow:var(--hub-shadow);padding:18px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.card:hover{border-color:var(--hub-ink);box-shadow:0 6px 18px rgba(23,25,28,.06)}
+.card .ic{font-size:26px}.card h3{margin:12px 0 4px;font-size:16px}.card .d{color:var(--hub-ink3);font-size:13px;line-height:1.5}
+.card .t{color:var(--hub-ink3);font-size:11.5px;margin-top:8px}
+.pane{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--hub-bg)}
+.pbar{display:flex;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--hub-line);background:var(--hub-card);font-size:12.5px;color:var(--hub-ink3);overflow-x:auto}
+.pbody{flex:1;position:relative;min-height:0}
+.pane .pbody iframe{position:absolute;inset:0;width:100%;height:100%}
+.sbtn{font:inherit;font-size:12.5px;font-weight:700;border:1px solid var(--hub-line);background:var(--hub-card);color:var(--hub-ink);border-radius:8px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+.sbtn.on{background:var(--hub-primary);border-color:var(--hub-primary);color:#fff}
+.gate{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
+.gbox{width:100%;max-width:380px;background:var(--hub-card);border:1px solid var(--hub-line);border-radius:12px;box-shadow:var(--hub-shadow);padding:22px 22px 18px}
+.gbox .brand{padding:0 0 14px}
+.gbox p{color:var(--hub-ink2);font-size:13.5px;line-height:1.7;margin:0 0 14px}
+.gbox input{width:100%;font:inherit;font-size:16px;border:1px solid var(--hub-line-strong,#C9CFD8);border-radius:8px;padding:11px 12px;background:var(--hub-card);color:var(--hub-ink);margin:0 0 10px}
+.gbox input:focus{outline:2px solid var(--hub-primary);outline-offset:-1px;border-color:var(--hub-primary)}
+.btn{width:100%;font:inherit;font-weight:800;border:0;background:var(--hub-primary);color:#fff;border-radius:8px;padding:11px 16px;cursor:pointer}
+.btn[disabled]{opacity:.6;cursor:default}
+.gerr{min-height:20px;margin-top:10px;color:var(--hub-accent-text,#B4521C);font-size:13px;line-height:1.5}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17191C;color:#fff;border-radius:8px;padding:10px 16px;font-size:13.5px;display:none;z-index:9;max-width:90vw}
+.toast.on{display:block}
+@media (max-width:760px){
+  body{flex-direction:column}
+  aside{width:auto;border-right:0;border-bottom:1px solid var(--hub-line)}
+  .brand{padding:10px 12px}.foot,.cur,.hint{display:none}nav a .kn{display:none}
+  nav{display:flex;overflow-x:auto;padding:4px 6px 8px;flex:none}
+  nav a{white-space:nowrap;padding:8px 10px;font-size:13px}
+  nav a.kid{margin:2px 0;border-left:0;border-radius:10px}
+  .home{padding:18px}
+}
+</style>
+</head>
+<body class="boot">
+<div class="gate">
+  <form class="gbox" id="gform" autocomplete="off">
+    <div class="brand"><div class="lg" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></div><div><b>__TITLE__</b><small>보기 전용</small></div></div>
+    <p id="gmsg">받은 링크로 열면 이 기기에서는 다음부터 이 주소만으로 바로 열립니다. 비밀번호를 알고 있으면 아래에 입력하세요.</p>
+    <div id="gin"><input id="gpw" type="password" placeholder="비밀번호" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="비밀번호">
+    <button class="btn" id="gbtn" type="submit">열기</button></div>
+    <button class="btn" id="gretry" type="button" style="display:none">다시 시도</button>
+    <div class="gerr" id="gerr" role="alert"></div>
+  </form>
+</div>
+<aside>
+  <div class="brand"><div class="lg" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></div><div><b id="ttl">__TITLE__</b><small id="sub">보기 전용</small></div></div>
+  <div class="upd" id="upd">새 자료가 반영됐습니다.<button type="button" id="updgo">새로 고침</button></div>
+  <nav id="nav"></nav>
+  <div class="cur" id="cur" style="display:none"></div>
+  <div class="hint">숫자키 1~9 · Esc 처음 화면</div>
+  <div class="foot" id="foot"></div>
+</aside>
+<main id="main"><div class="home" id="home"></div></main>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+  'use strict';
+  var SALT = '__SALT__', ITER = __ITER__, KN = 'cdv.k';
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  function b64u(u8) { var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function b64d(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function hex(s) { var u = new Uint8Array(s.length / 2); for (var i = 0; i < u.length; i++) u[i] = parseInt(s.substr(i * 2, 2), 16); return u; }
+  function normPw(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function getKey() { try { return localStorage.getItem(KN); } catch (e) { return null; } }
+  function setKey(k) { try { localStorage.setItem(KN, k); } catch (e) {} }
+  function dropKey() { try { localStorage.removeItem(KN); } catch (e) {} }
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove('on'); }, 3500); }
+  function fail(msg, flag) { var e = new Error(msg); e[flag] = true; return e; }
+
+  // 잠긴 파일 받아 풀기: b'CDV1' + iv(12) + 암호문 → gzip 풀기
+  async function openBin(url, rawKey) {
+    var r;
+    try { r = await fetch(url, { cache: 'no-cache' }); } catch (e) { throw fail('인터넷 연결을 확인해 주세요.', 'net'); }
+    if (!r.ok) throw fail('자료를 받지 못했습니다(HTTP ' + r.status + ').', 'net');
+    var b = new Uint8Array(await r.arrayBuffer());
+    if (b.length < 33 || b[0] !== 67 || b[1] !== 68 || b[2] !== 86 || b[3] !== 49) throw fail('자료 형식이 맞지 않습니다.', 'net');
+    var key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+    var pt;
+    try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(4, 16) }, key, b.subarray(16)); } catch (e) { throw fail('열쇠가 맞지 않습니다.', 'bad'); }
+    return new Uint8Array(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  }
+  async function readInfo(rawKey) { return JSON.parse(new TextDecoder().decode(await openBin('menus.bin', rawKey))); }
+
+  // ── 잠금 화면 ──
+  function gate(msg, retry) {
+    document.body.className = 'locked';
+    $('gmsg').textContent = msg || '받은 링크로 열면 이 기기에서는 다음부터 이 주소만으로 바로 열립니다. 비밀번호를 알고 있으면 아래에 입력하세요.';
+    $('gin').style.display = retry ? 'none' : '';
+    $('gretry').style.display = retry ? '' : 'none';
+    $('gerr').textContent = '';
+    if (!retry) setTimeout(function () { try { $('gpw').focus(); } catch (e) {} }, 50);
+  }
+  $('gretry').onclick = function () { location.reload(); };
+  $('gform').onsubmit = async function (e) {
+    e.preventDefault();
+    var pw = normPw($('gpw').value);
+    if (pw.length < 16) { $('gerr').textContent = '비밀번호를 다시 확인해 주세요.'; return; }
+    $('gbtn').disabled = true; $('gbtn').textContent = '확인 중…'; $('gerr').textContent = '';
+    try {
+      var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+      var bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: hex(SALT), iterations: ITER }, base, 256));
+      var info = await readInfo(bits);
+      setKey(b64u(bits));
+      $('gpw').value = '';
+      start(info);
+    } catch (e2) {
+      $('gerr').textContent = e2.bad ? '비밀번호가 맞지 않습니다.' : (e2.message || '열지 못했습니다.');
+    }
+    $('gbtn').disabled = false; $('gbtn').textContent = '열기';
+  };
+
+  // ── 런처 화면(웹 런처와 같은 모양·규칙) ──
+  var ME = null, CUR = '', frames = {}, SUBSEL = {};
+  var VIS = function () { return ME.menus.filter(function (m) { return !m.hidden; }); };
+  var TOP = function () { return VIS().filter(function (m) { return !m.parent || !ME.menus.some(function (p) { return p.id === m.parent; }); }); };
+  var KIDS = function (id) { return VIS().filter(function (m) { return m.parent === id && m.id !== id; }); };
+  var find = function (id) { return ME.menus.find(function (m) { return m.id === id; }); };
+  var src = function (id) { return 'view.html?m=' + encodeURIComponent(id); };
+
+  function start(info) {
+    ME = info;
+    document.body.className = '';
+    if (info.title) { document.title = info.title; $('ttl').textContent = info.title; }
+    var navA = function (m, i, kid) {
+      return '<a href="#' + esc(m.id) + '" data-id="' + esc(m.id) + '"' + (kid ? ' class="kid" data-parent="' + esc(m.parent) + '"' : '') + '><span class="ic">' + esc(m.icon) + '</span><span class="nm">' + esc(m.name) + '</span>'
+        + (!kid && i < 9 ? '<span class="kn">' + (i + 1) + '</span>' : '') + '</a>';
+    };
+    $('nav').innerHTML = '<a href="#" data-id="" class="on"><span class="ic">H</span><span class="nm">처음 화면</span></a>'
+      + TOP().map(function (m, i) { return navA(m, i) + KIDS(m.id).map(function (k) { return navA(k, 0, true); }).join(''); }).join('');
+    document.querySelectorAll('nav a').forEach(function (a) {
+      a.onclick = function (e) { e.preventDefault(); var id = a.dataset.id; if (id && CUR === id) return firstPage(id); open_(id); };
+    });
+    var when = info.published || info.built || '';
+    $('home').innerHTML = '<h2>무엇을 볼까요?</h2><p>왼쪽 메뉴나 아래 카드를 누르면 바로 열립니다. 자료는 업무 런처가 새로 만들 때마다 자동으로 바뀝니다' + (when ? ' (마지막 반영 ' + esc(when) + ')' : '') + '.</p>'
+      + '<div class="cards">' + TOP().map(function (m) {
+        return '<button class="card" data-id="' + esc(m.id) + '"><div class="ic">' + esc(m.icon) + '</div><h3>' + esc(m.name) + '</h3><div class="d">' + esc(m.desc || '') + '</div>'
+          + (m.updated ? '<div class="t">자료 ' + esc(m.updated) + '</div>' : '') + '</button>';
+      }).join('') + '</div>';
+    document.querySelectorAll('.card').forEach(function (c) { c.onclick = function () { open_(c.dataset.id); }; });
+    $('foot').innerHTML = (info.viewer ? esc(info.viewer) + ' · ' : '') + '보기 전용<br><a id="share">다른 기기용 링크 복사</a> · <a id="lock">이 기기에서 잠그기</a>';
+    $('share').onclick = function () {
+      var link = location.origin + location.pathname + '#k=' + getKey();
+      var done = function () { toast('링크를 복사했습니다. 이 링크가 곧 열쇠이니 본인에게만 보내 주세요.'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function () { prompt('아래 링크를 복사하세요', link); });
+      else prompt('아래 링크를 복사하세요', link);
+    };
+    $('lock').onclick = function () { if (confirm('이 기기에서 잠글까요? 다시 열려면 받은 링크나 비밀번호가 필요합니다.')) { dropKey(); location.replace(location.pathname); } };
+    $('updgo').onclick = function () { location.reload(); };
+    var h = location.hash.slice(1);
+    open_(h && find(h) ? h : '');
+    setInterval(checkNew, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - (checkNew.at || 0) > 5 * 60 * 1000) checkNew(); });
+  }
+
+  async function checkNew() {
+    checkNew.at = Date.now();
+    try { var k = getKey(); if (!k) return; var info = await readInfo(b64d(k)); if (info.ver && info.ver !== ME.ver) $('upd').classList.add('on'); } catch (e) {}
+  }
+
+  function open_(id) {
+    var hm = id && find(id);
+    if (hm && hm.hidden) {
+      var parent = ME.menus.find(function (m) { return (m.sub || []).some(function (s) { return s[0] === id; }); });
+      if (parent) { SUBSEL[parent.id] = id; return open_(parent.id); }
+    }
+    if (id && !hm) id = '';
+    CUR = id || '';
+    document.querySelectorAll('nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.id === CUR); });
+    var fam = CUR ? ((find(CUR) || {}).parent || CUR) : '';
+    document.querySelectorAll('nav a.kid').forEach(function (a) { a.classList.toggle('show', !!fam && a.dataset.parent === fam); });
+    Object.keys(frames).forEach(function (k) { frames[k].style.display = 'none'; });
+    $('home').style.display = CUR ? 'none' : '';
+    history.replaceState(null, '', CUR ? '#' + CUR : location.pathname + location.search);
+    if (!CUR) { curBox(); return; }
+    var m = find(CUR);
+    if (m.sub) { showSub(m); frames[CUR].style.display = ''; curBox(); return; }
+    if (!frames[CUR]) { var f = document.createElement('iframe'); f.src = src(CUR); f.title = m.name; f.dataset.app = CUR; $('main').appendChild(f); frames[CUR] = f; }
+    frames[CUR].style.display = '';
+    curBox();
+  }
+
+  function showSub(m) {
+    var subs = m.sub;
+    var pane = frames[m.id];
+    if (!pane) {
+      pane = document.createElement('div'); pane.className = 'pane';
+      pane.innerHTML = '<div class="pbar">' + subs.map(function (s) { return '<button class="sbtn" data-sub="' + esc(s[0]) + '">' + esc(s[1]) + '</button>'; }).join('') + '</div><div class="pbody"></div>';
+      $('main').appendChild(pane); frames[m.id] = pane;
+      pane.querySelectorAll('[data-sub]').forEach(function (b) {
+        b.onclick = function () { SUBSEL[m.id] = b.dataset.sub; try { localStorage.setItem('cdv.sub.' + m.id, b.dataset.sub); } catch (e) {} showSub(m); curBox(); };
+      });
+    }
+    var sel = SUBSEL[m.id];
+    try { sel = sel || localStorage.getItem('cdv.sub.' + m.id); } catch (e) {}
+    if (!subs.some(function (s) { return s[0] === sel; })) sel = subs[0][0];
+    SUBSEL[m.id] = sel;
+    pane.querySelectorAll('[data-sub]').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === sel); });
+    var body = pane.querySelector('.pbody');
+    body.querySelectorAll('iframe').forEach(function (f) { f.style.display = f.dataset.app === sel ? '' : 'none'; });
+    if (!body.querySelector('iframe[data-app="' + sel + '"]')) { var f = document.createElement('iframe'); f.dataset.app = sel; f.src = src(sel); f.title = sel; body.appendChild(f); }
+  }
+
+  function visibleFrame() {
+    var p = frames[CUR]; if (!p) return null;
+    if (p.tagName === 'IFRAME') return p;
+    return Array.prototype.slice.call(p.querySelectorAll('iframe')).find(function (f) { return f.style.display !== 'none'; }) || null;
+  }
+  function firstPage(id) {
+    var had = !!frames[id];
+    if (CUR !== id) open_(id);
+    if (!had) return;
+    var f = visibleFrame(); if (f) f.src = src(f.dataset.app || id);
+  }
+  function curBox() {
+    var box = $('cur'), m = ME && find(CUR);
+    if (!m) { box.style.display = 'none'; return; }
+    var sm = m.sub ? find(SUBSEL[m.id]) : null, pm = m.parent ? find(m.parent) : null;
+    box.style.display = '';
+    box.innerHTML = '<b>' + (pm ? esc(pm.name) + ' › ' : '') + esc(m.name) + '</b><small>' + esc((sm && sm.id !== m.id ? sm.desc : m.desc) || '') + '</small>'
+      + '<div class="cb"><button data-c="first" title="이 메뉴의 첫 페이지로(왼쪽 메뉴 이름을 한 번 더 눌러도 됩니다)">첫 페이지</button><button data-c="win">새 창으로</button></div>';
+    box.querySelector('[data-c=first]').onclick = function () { firstPage(m.id); };
+    box.querySelector('[data-c=win]').onclick = function () { var f = visibleFrame(); window.open(src(f ? (f.dataset.app || m.id) : m.id), '_blank', 'noopener'); };
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (!ME || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (e.key === 'Escape') { open_(''); return; }
+    if (/^[1-9]$/.test(e.key)) { var m = TOP()[+e.key - 1]; if (m) open_(m.id); }
+  });
+  window.addEventListener('hashchange', function () {
+    var h = location.hash.slice(1);
+    if (/^k=/.test(h)) { location.reload(); return; }
+    if (!ME) return;
+    if (!h) open_(''); else if (find(h)) open_(h);
+  });
+
+  // ── 시작: 링크(#k=열쇠)로 오면 이 기기에 기억하고 주소에서 지운다 ──
+  (async function () {
+    if (!window.crypto || !crypto.subtle || !window.DecompressionStream) {
+      return gate('이 브라우저에서는 열 수 없습니다. 크롬·사파리·엣지 최신 버전으로 열어 주세요.', true);
+    }
+    var h = location.hash.slice(1);
+    if (/^k=/.test(h)) {
+      var k = decodeURIComponent(h.slice(2)).trim();
+      history.replaceState(null, '', location.pathname + location.search);
+      if (/^[A-Za-z0-9_-]{43}$/.test(k)) setKey(k);
+    }
+    var key = getKey();
+    if (!key) return gate('');
+    try {
+      start(await readInfo(b64d(key)));
+    } catch (e) {
+      if (e.bad) { dropKey(); return gate('열쇠가 바뀌었습니다. 새로 받은 링크로 열거나 비밀번호를 입력해 주세요.'); }
+      gate((e.message || '열지 못했습니다.') + ' 잠시 뒤 다시 시도해 주세요.', true);
+    }
+  })();
+})();
+</script>
+</body>
+</html>
