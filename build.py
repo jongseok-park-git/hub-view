@@ -6,7 +6,8 @@
 
   열쇠    = PBKDF2-SHA256(비밀번호(영문 소문자·숫자만 남김), layout.json salt, 반복 횟수, 32바이트)
   파일    = b'CDV1' + iv(12) + 암호문(끝 16바이트 태그 포함), 평문 = gzip(원문, mtime 0)
-  iv·이름 = HMAC(열쇠에서 따로 만든 키, 평문) → 같은 내용은 같은 파일 → 바뀌지 않은 메뉴는 브라우저가 다시 받지 않는다
+  iv·이름 = HMAC(열쇠에서 따로 만든 키, 평문) → 같은 내용은 늘 같은 파일(이름으로는 내용을 짐작할 수 없음)
+  참고    = 깃허브 페이지는 배포할 때마다 모든 파일 날짜(ETag)를 배포 시각으로 바꾼다 → 새 배포 뒤 처음 여는 메뉴는 다시 받는다(본문은 작게, 큰 하위 화면·그림은 볼 때만)
   메뉴 규칙 = 웹 런처와 같게(메뉴 목록·순서·하위 메뉴, PC 역할 → 웹 등록 → 개인 추가 메뉴). 관리자 전용·이 PC 프로그램·서버 화면은 뺀다.
   큰 화면 = 웹 런처처럼 묶인 하위 화면(sf-files)과 큰 그림은 따로 잠가 두고 필요할 때 받는다.
 
@@ -183,16 +184,13 @@ HASHES = {}
 
 
 def write(path, data):
-    """파일 쓰기 + 수정 시각을 내용으로 정한다 → 내용이 같으면 깃허브 페이지 ETag 가 같아 브라우저가 다시 받지 않는다."""
+    """파일 쓰기 + 내용 해시 기록(화면의 '새 자료' 알림용 ver 계산)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if isinstance(data, str):
         data = data.encode('utf-8')
     with open(path, 'wb') as f:
         f.write(data)
-    h = hashlib.sha256(data).hexdigest()
-    HASHES[os.path.relpath(path, OUT).replace(os.sep, '/')] = h
-    t = 1600000000 + int(h[:7], 16)
-    os.utime(path, (t, t))
+    HASHES[os.path.relpath(path, OUT).replace(os.sep, '/')] = hashlib.sha256(data).hexdigest()
 
 
 def default_menus():
