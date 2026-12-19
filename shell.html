@@ -78,7 +78,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 <body class="boot">
 <div class="gate">
   <form class="gbox" id="gform" autocomplete="off">
-    <div class="brand"><div class="lg" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></div><div><b>__TITLE__</b><small>보기 전용</small></div></div>
+    <div class="brand"><div class="lg" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></div><div><b>__TITLE__</b></div></div>
     <p id="gmsg">받은 링크로 열면 이 기기에서는 다음부터 이 주소만으로 바로 열립니다. 비밀번호를 알고 있으면 아래에 입력하세요.</p>
     <div id="gin"><input id="gpw" type="password" placeholder="비밀번호" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="비밀번호">
     <button class="btn" id="gbtn" type="submit">열기</button></div>
@@ -87,7 +87,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   </form>
 </div>
 <aside>
-  <div class="brand"><div class="lg" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></div><div><b id="ttl">__TITLE__</b><small id="sub">보기 전용</small></div></div>
+  <div class="brand"><div class="lg" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></div><div><b id="ttl">__TITLE__</b></div></div>
   <div class="upd" id="upd">새 자료가 반영됐습니다.<button type="button" id="updgo">새로 고침</button></div>
   <nav id="nav"></nav>
   <div class="cur" id="cur" style="display:none"></div>
@@ -179,10 +179,11 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     $('home').innerHTML = '<h2>무엇을 볼까요?</h2><p>왼쪽 메뉴나 아래 카드를 누르면 바로 열립니다. 자료는 업무 런처가 새로 만들 때마다 자동으로 바뀝니다' + (when ? ' (마지막 반영 ' + esc(when) + ')' : '') + '.</p>'
       + '<div class="cards">' + TOP().map(function (m) {
         return '<button class="card" data-id="' + esc(m.id) + '"><div class="ic">' + esc(m.icon) + '</div><h3>' + esc(m.name) + '</h3><div class="d">' + esc(m.desc || '') + '</div>'
-          + (m.updated ? '<div class="t">자료 ' + esc(m.updated) + '</div>' : '') + '</button>';
+          + (m.pc ? '<div class="t">' + (m.pc === 'web' ? '웹 업무 런처에서 입력' : '회사 PC에서 실행') + '</div>'
+            : (m.updated ? '<div class="t">자료 ' + esc(m.updated) + '</div>' : '')) + '</button>';
       }).join('') + '</div>';
     document.querySelectorAll('.card').forEach(function (c) { c.onclick = function () { open_(c.dataset.id); }; });
-    $('foot').innerHTML = (info.viewer ? esc(info.viewer) + ' · ' : '') + '보기 전용<br><a id="share">다른 기기용 링크 복사</a> · <a id="lock">이 기기에서 잠그기</a>';
+    $('foot').innerHTML = '<a id="share">다른 기기용 링크 복사</a> · <a id="lock">이 기기에서 잠그기</a>';   // 2026-12-19 사용자: 이름·'보기 전용' 표시 빼기
     $('share').onclick = function () {
       var link = location.origin + location.pathname + '#k=' + getKey();
       var done = function () { toast('링크를 복사했습니다. 이 링크가 곧 열쇠이니 본인에게만 보내 주세요.'); };

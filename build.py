@@ -8,7 +8,8 @@
   파일    = b'CDV1' + iv(12) + 암호문(끝 16바이트 태그 포함), 평문 = gzip(원문, mtime 0)
   iv·이름 = HMAC(열쇠에서 따로 만든 키, 평문) → 같은 내용은 늘 같은 파일(이름으로는 내용을 짐작할 수 없음)
   참고    = 깃허브 페이지는 배포할 때마다 모든 파일 날짜(ETag)를 배포 시각으로 바꾼다 → 새 배포 뒤 처음 여는 메뉴는 다시 받는다(본문은 작게, 큰 하위 화면·그림은 볼 때만)
-  메뉴 규칙 = 웹 런처와 같게(메뉴 목록·순서·하위 메뉴, PC 역할 → 웹 등록 → 개인 추가 메뉴). 관리자 전용·이 PC 프로그램·서버 화면은 뺀다.
+  메뉴 규칙 = 웹 런처와 같게(메뉴 목록·순서·하위 메뉴, PC 역할 → 웹 등록 → 개인 추가 메뉴). 권한 관리에서 이 사람에게 체크한 메뉴는
+             모두 넣는다(관리자 전용 포함, 2026-12-19 사용자). 정적 화면이 없는 메뉴(이 PC 프로그램·서버 화면)는 안내 화면으로 보인다.
   큰 화면 = 웹 런처처럼 묶인 하위 화면(sf-files)과 큰 그림은 따로 잠가 두고 필요할 때 받는다.
 
 환경변수: SITE_PASSWORD, VIEWER_EMAIL (필수) / EXCLUDE_MENUS(쉼표) / DATA_DIR, CODE_DIR, OUT_DIR / TEST_PLAIN=1(로컬 시험: 잠그지 않고 CDV0)
@@ -50,6 +51,41 @@ CSS_URL_RX = re.compile(r'''url\(\s*(['"]?)/hub/(fonts|theme)/([^)'"?#]+)([^)'"]
 STATIC_CSS = {
     'news': '#chatBtn,#addBtn,#refreshBtn,#newsStatus{display:none!important}',
 }
+
+# 정적 화면이 없는 메뉴(이 PC 프로그램·서버 화면)의 안내 화면 — 업무 화면 표준(회색 바탕·흰 카드·남색 글자, 이모지 없음), 색은 테마 변수
+GUIDE_NOTE = {
+    'pc': ('회사 PC에서 실행',
+           '이 메뉴는 회사 PC의 업무 런처에서 실행하는 프로그램입니다. 입력·실행·저장이 회사 PC에서 이루어져 이 페이지에서는 열리지 않습니다.'),
+    'web': ('웹 업무 런처에서 입력',
+            '이 메뉴는 웹 업무 런처(로그인 필요)에서 입력·관리하는 화면입니다. 이 페이지에서는 열리지 않습니다.'),
+}
+GUIDE_HTML = '''<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__NAME__</title>
+<style>
+body{margin:0;background:var(--hub-bg,#F1F3F6);color:var(--hub-ink,#161B22);font-family:var(--hub-font,'Pretendard','Malgun Gothic',system-ui,sans-serif)}
+.wrap{max-width:720px;margin:40px auto;padding:0 20px}
+.box{background:var(--hub-card,#fff);border:1px solid var(--hub-line,#D9DEE5);border-radius:8px;padding:26px 28px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--hub-primary-text,#1F3A5F);border:1px solid var(--hub-line,#D9DEE5);border-radius:4px;padding:2px 8px;margin-bottom:12px}
+h1{font-size:21px;margin:0 0 6px}
+.d{color:var(--hub-ink3,#5B6470);margin:0 0 18px;font-size:14.5px;line-height:1.6}
+.note{border-top:1px solid var(--hub-line,#E3E7ED);padding-top:16px;font-size:14px;line-height:1.7}
+</style></head>
+<body><div class="wrap"><div class="box">
+<div class="tag">__TAG__</div>
+<h1>__NAME__</h1>
+<p class="d">__DESC__</p>
+<div class="note">__NOTE__</div>
+</div></div></body></html>'''
+
+
+def guide_html(m, kind):
+    import html as H
+    tag, note = GUIDE_NOTE.get(kind) or GUIDE_NOTE['pc']
+    out = GUIDE_HTML
+    for k, v in (('__TAG__', tag), ('__NAME__', m.get('name') or m['id']), ('__DESC__', m.get('desc') or ''), ('__NOTE__', note)):
+        out = out.replace(k, H.escape(str(v)))
+    return out
 
 # 하위 화면·그림을 필요할 때 받아 푸는 도우미(웹 런처 SF_LOADER 와 같은 약속, 받는 곳만 잠긴 파일)
 LOADER = r'''<script>/* 잠긴 하위 화면·그림은 필요할 때 받아 연다 */
@@ -263,19 +299,21 @@ def main():
     S = Sealer()
     dm = [dict(m) for m in default_menus() if isinstance(m, dict) and ID_RX.match(str(m.get('id') or ''))]
     ids = [m['id'] for m in dm]
-    apps, vname = viewer_apps(email, ids)
+    apps, _memo = viewer_apps(email, ids)          # 2026-12-19 사용자: 화면에 보는 사람 이름(메모)은 넣지 않는다
     exclude = {x.strip() for x in (os.environ.get('EXCLUDE_MENUS') or '').split(',') if x.strip()}
     mdir = os.path.join(DATA, 'menus')
     have = lambda i: os.path.isfile(os.path.join(mdir, i + '.html'))
     data_menus = jload(os.path.join(DATA, 'menus.json'), {}) or {}
     upd = {x.get('id'): x for x in (data_menus.get('menus') or []) if isinstance(x, dict)}
 
-    # 웹 런처 /api/me 와 같은 목록 → 정적 페이지에서 못 여는 것(관리자 전용·이 PC 프로그램·서버 화면·자료 없음·뺄 메뉴)은 뺀다
-    usable = {m['id'] for m in dm if m['id'] in apps and not m.get('admin_only') and not m.get('local')
-              and m['id'] not in exclude and have(m['id'])}
+    # 2026-12-19 사용자: "브랜드제휴와 기타 체크한 내용들은 모두 보여지게" → 권한 관리에서 체크한 메뉴는 모두 넣는다(관리자 전용 포함).
+    # 정적 화면이 있으면 그 화면, 없으면(이 PC 프로그램 = pc, 웹 런처 서버 화면 = web) 안내 화면. 빼는 것은 EXCLUDE_MENUS 로만.
+    granted = {m['id'] for m in dm if m['id'] in apps and m['id'] not in exclude}
+    usable = {i for i in granted if have(i)}
+    guide = {}
     menus = []
     for m in dm:
-        if m['id'] not in apps or m.get('admin_only') or m.get('local') or m['id'] in exclude:
+        if m['id'] not in granted:
             continue
         item = {k: m[k] for k in ('id', 'name', 'icon', 'desc', 'parent', 'hidden') if m.get(k) not in (None, '')}
         item['updated'] = str((upd.get(m['id']) or {}).get('updated') or '')
@@ -285,13 +323,15 @@ def main():
                 continue
             item['sub'] = subs
         elif m['id'] not in usable:
-            continue
+            guide[m['id']] = item['pc'] = 'pc' if m.get('local') else 'web'
+            item['updated'] = ''
         menus.append(item)
     files = []
     for it in menus:
         for x in [it['id']] + [s[0] for s in it.get('sub', [])]:
-            if x in usable and x not in files:
+            if (x in usable or x in guide) and x not in files:
                 files.append(x)
+    by_id = {m['id']: m for m in dm}
     if not files:
         raise SystemExit('보여 줄 메뉴가 없습니다')
 
@@ -326,8 +366,11 @@ def main():
     shell_v = css('shell.css')
     raw_total = parts_n = imgs_n = 0
     for mid in files:
-        with open(os.path.join(mdir, mid + '.html'), 'rb') as f:
-            raw = f.read()
+        if mid in guide:
+            raw = guide_html(by_id[mid], guide[mid]).encode('utf-8')
+        else:
+            with open(os.path.join(mdir, mid + '.html'), 'rb') as f:
+                raw = f.read()
         raw_total += len(raw)
         html, smap = raw, {}
         sm = SF_RX.search(html)
@@ -406,9 +449,9 @@ def main():
     # ver = 메뉴 목록·화면 파일 내용이 같으면 같은 값(화면의 '새 자료' 알림은 이것이 바뀔 때만)
     ver = hashlib.sha256(json.dumps([sorted(HASHES.items()), menus], ensure_ascii=False).encode('utf-8')).hexdigest()[:16]
     built = datetime.datetime.now(KST).strftime('%Y-%m-%d %H:%M')
-    info = {'title': TITLE, 'viewer': vname, 'built': built, 'ver': ver, 'published': str(data_menus.get('published') or ''), 'menus': menus}
+    info = {'title': TITLE, 'built': built, 'ver': ver, 'published': str(data_menus.get('published') or ''), 'menus': menus}
     write(os.path.join(OUT, 'menus.bin'), S.seal(json.dumps(info, ensure_ascii=False).encode('utf-8')))
-    say(f'메뉴 화면 {len(files)}개 · 하위 화면 {parts_n}개 · 그림 {imgs_n}개 잠금 · 원본 {raw_total / 1048576:.1f}MB → '
+    say(f'메뉴 화면 {len(files)}개(안내 화면 {len(guide)}개) · 하위 화면 {parts_n}개 · 그림 {imgs_n}개 잠금 · 원본 {raw_total / 1048576:.1f}MB → '
         f'잠긴 파일 {S.bytes / 1048576:.1f}MB · 글꼴 {len(fonts)}개 · {built}')
 
 
