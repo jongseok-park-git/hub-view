@@ -311,30 +311,34 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     var run = L.run = (L.run || 0) + 1;
     L.state = 'wait'; L.sent = 0; clearTimeout(L.t);
     liveMsg(L, '회사 PC 연결', '회사 PC에 연결하는 중입니다.', [], true);
+    var slow = setTimeout(function () {   // 회사 내부망(Tailscale)에 연결된 PC 는 크롬이 '로컬 네트워크' 접근 허용을 먼저 묻고, 답할 때까지 연결이 멈춘다
+      if (run === L.run && L.state === 'wait' && !L.sent) liveMsg(L, '회사 PC 연결', '연결을 기다리는 중입니다. 브라우저가 「로컬 네트워크」 기기 접근 허용을 물으면 [허용]을 눌러 주세요. 바로 보려면 [새 창에서 열기]를 누르세요.', [['win', '새 창에서 열기', true]], true);
+    }, 4000);
     var j = null;
     try {
-      var ac = new AbortController(), tm = setTimeout(function () { ac.abort(); }, 10000);
+      var ac = new AbortController(), tm = setTimeout(function () { ac.abort(); }, 30000);
       var r = await fetch(m.live.url + '/__hv/ping', { cache: 'no-store', signal: ac.signal });
       clearTimeout(tm);
       j = r.ok ? await r.json() : null;
     } catch (e) { j = null; }
+    clearTimeout(slow);
     if (run !== L.run) return;
     if (!j || !j.ok) {
       L.state = 'off';
-      return liveMsg(L, '연결 안 됨', '회사 PC가 꺼져 있거나 연결이 끊겨 지금은 열 수 없습니다. 회사 PC가 켜져 있을 때 다시 연결해 주세요.', [['re', '다시 연결', true]]);
+      return liveMsg(L, '연결 안 됨', '회사 PC가 꺼져 있거나 연결이 끊겼을 수 있습니다. [새 창에서 열기]로 열어 보거나 잠시 뒤 [다시 연결]을 눌러 주세요. 브라우저에서 「로컬 네트워크」 접근을 차단했다면 주소창 왼쪽의 사이트 설정에서 허용으로 바꾼 뒤 다시 연결해 주세요.', [['win', '새 창에서 열기', true], ['re', '다시 연결']]);
     }
     liveMsg(L, '회사 PC 연결', j.up === false ? '회사 PC에서 프로그램을 켜는 중입니다. 1분 정도 걸릴 수 있습니다.' : '프로그램 화면을 불러오는 중입니다.', [['win', '새 창에서 열기']], true);
     L.sent = Date.now();
     liveForm(m, L.f.name, 'frame');
     L.t = setTimeout(function () {
-      if (run === L.run && L.state === 'wait') liveMsg(L, '응답 늦음', '회사 PC의 응답이 늦습니다. 조금 더 기다리거나 다시 연결해 주세요.', [['re', '다시 연결', true], ['win', '새 창에서 열기']]);
-    }, 90000);
+      if (run === L.run && L.state === 'wait') liveMsg(L, '응답 늦음', '회사 PC의 응답이 늦습니다. [새 창에서 열기]로 열거나 다시 연결해 주세요.', [['win', '새 창에서 열기', true], ['re', '다시 연결']]);
+    }, j.up === false ? 120000 : 45000);
   }
   function liveDone(L) { if (L.state === 'ok') return; L.state = 'ok'; clearTimeout(L.t); L.ov.className = 'lov off'; }
   function showLive(m) {
     if (LIVE[m.id]) return;
     var pane = document.createElement('div'); pane.className = 'live';
-    pane.innerHTML = '<iframe name="hvl_' + esc(m.id) + '" title="' + esc(m.name) + '" allow="clipboard-read; clipboard-write; fullscreen"></iframe><div class="lov"></div><button class="sbtn lnew" type="button">새 창</button>';
+    pane.innerHTML = '<iframe name="hvl_' + esc(m.id) + '" title="' + esc(m.name) + '" allow="clipboard-read; clipboard-write; fullscreen; local-network-access; local-network"></iframe><div class="lov"></div><button class="sbtn lnew" type="button">새 창</button>';
     $('main').appendChild(pane); frames[m.id] = pane;
     var L = LIVE[m.id] = { m: m, pane: pane, f: pane.querySelector('iframe'), ov: pane.querySelector('.lov'), state: '' };
     pane.querySelector('.lnew').onclick = function () { liveWin(m); };
