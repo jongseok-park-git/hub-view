@@ -64,6 +64,21 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .gerr{min-height:20px;margin-top:10px;color:var(--hub-accent-text,#B4521C);font-size:13px;line-height:1.5}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17191C;color:#fff;border-radius:8px;padding:10px 16px;font-size:13.5px;display:none;z-index:9;max-width:90vw}
 .toast.on{display:block}
+/* 2026-12-19 회사 PC 프로그램(사업성 검토·토지/건물)을 이 페이지 안에서 원본 그대로 */
+.live{position:absolute;inset:0;background:var(--hub-bg)}
+.live iframe{background:#fff}
+.lov{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--hub-bg)}
+.lov.off{display:none}
+.lbox{width:100%;max-width:460px;background:var(--hub-card);border:1px solid var(--hub-line);border-radius:8px;box-shadow:var(--hub-shadow);padding:22px 24px}
+.lbox .tag{display:inline-block;font-size:12px;font-weight:700;color:var(--hub-primary-text,#1F3A5F);border:1px solid var(--hub-line);border-radius:4px;padding:2px 8px;margin-bottom:10px}
+.lbox h3{margin:0 0 6px;font-size:18px}
+.lbox p{margin:0 0 14px;color:var(--hub-ink2,#3A4350);font-size:14px;line-height:1.7}
+.lbox .row{display:flex;gap:8px;flex-wrap:wrap}
+.lbox .row button{flex:1;min-width:130px;font:inherit;font-size:13.5px;font-weight:700;border:1px solid var(--hub-line);background:var(--hub-card);color:var(--hub-ink);border-radius:8px;padding:9px 12px;cursor:pointer}
+.lbox .row button.pri{background:var(--hub-primary);border-color:var(--hub-primary);color:#fff}
+.lspin{display:inline-block;width:14px;height:14px;border:2px solid var(--hub-line);border-top-color:var(--hub-primary);border-radius:50%;animation:lsp .9s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes lsp{to{transform:rotate(360deg)}}
+.lnew{position:absolute;right:10px;bottom:10px;z-index:1;display:none}
 @media (max-width:760px){
   body{flex-direction:column}
   aside{width:auto;border-right:0;border-bottom:1px solid var(--hub-line)}
@@ -72,6 +87,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   nav a{white-space:nowrap;padding:8px 10px;font-size:13px}
   nav a.kid{margin:2px 0;border-left:0;border-radius:10px}
   .home{padding:18px}
+  .live .lnew{display:block}
 }
 </style>
 </head>
@@ -179,7 +195,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     $('home').innerHTML = '<h2>무엇을 볼까요?</h2><p>왼쪽 메뉴나 아래 카드를 누르면 바로 열립니다. 자료는 업무 런처가 새로 만들 때마다 자동으로 바뀝니다' + (when ? ' (마지막 반영 ' + esc(when) + ')' : '') + '.</p>'
       + '<div class="cards">' + TOP().map(function (m) {
         return '<button class="card" data-id="' + esc(m.id) + '"><div class="ic">' + esc(m.icon) + '</div><h3>' + esc(m.name) + '</h3><div class="d">' + esc(m.desc || '') + '</div>'
-          + (m.pc ? '<div class="t">' + (m.pc === 'web' ? '웹 업무 런처에서 입력' : '회사 PC에서 실행') + '</div>'
+          + (m.live ? '<div class="t">회사 PC 연결</div>' : m.pc ? '<div class="t">' + (m.pc === 'web' ? '웹 업무 런처에서 입력' : '회사 PC에서 실행') + '</div>'
             : (m.updated ? '<div class="t">자료 ' + esc(m.updated) + '</div>' : '')) + '</button>';
       }).join('') + '</div>';
     document.querySelectorAll('.card').forEach(function (c) { c.onclick = function () { open_(c.dataset.id); }; });
@@ -220,6 +236,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     if (!CUR) { curBox(); return; }
     var m = find(CUR);
     if (m.sub) { showSub(m); frames[CUR].style.display = ''; curBox(); return; }
+    if (m.live) { showLive(m); frames[CUR].style.display = ''; curBox(); return; }
     if (!frames[CUR]) { var f = document.createElement('iframe'); f.src = src(CUR); f.title = m.name; f.dataset.app = CUR; $('main').appendChild(f); frames[CUR] = f; }
     frames[CUR].style.display = '';
     curBox();
@@ -255,6 +272,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     var had = !!frames[id];
     if (CUR !== id) open_(id);
     if (!had) return;
+    if (LIVE[id]) return liveConnect(LIVE[id].m);
     var f = visibleFrame(); if (f) f.src = src(f.dataset.app || id);
   }
   function curBox() {
@@ -265,8 +283,76 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     box.innerHTML = '<b>' + (pm ? esc(pm.name) + ' › ' : '') + esc(m.name) + '</b><small>' + esc((sm && sm.id !== m.id ? sm.desc : m.desc) || '') + '</small>'
       + '<div class="cb"><button data-c="first" title="이 메뉴의 첫 페이지로(왼쪽 메뉴 이름을 한 번 더 눌러도 됩니다)">첫 페이지</button><button data-c="win">새 창으로</button></div>';
     box.querySelector('[data-c=first]').onclick = function () { firstPage(m.id); };
-    box.querySelector('[data-c=win]').onclick = function () { var f = visibleFrame(); window.open(src(f ? (f.dataset.app || m.id) : m.id), '_blank', 'noopener'); };
+    box.querySelector('[data-c=win]').onclick = function () { if (m.live) return liveWin(m); var f = visibleFrame(); window.open(src(f ? (f.dataset.app || m.id) : m.id), '_blank', 'noopener'); };
   }
+
+  // ── 회사 PC 프로그램(사업성 검토·토지/건물): 원본 화면을 이 페이지 안에서 그대로 연다(2026-12-19) ──
+  // 연결 열쇠(m.live.tk)는 잠긴 메뉴 자료 안에만 있다. 회사 PC 문지기에 POST 로 보내 로그인하고(주소창·기록에 남지 않음),
+  // 화면 안 로그인(쿠키)을 막는 브라우저면 [새 창에서 열기]로 같은 화면을 새 창에 연다.
+  var LIVE = {};
+  function liveForm(m, target, mode) {
+    var f = document.createElement('form');
+    f.method = 'POST'; f.action = m.live.url + '/__hv/login'; f.target = target; f.style.display = 'none';
+    [['token', m.live.tk], ['to', '/'], ['m', mode]].forEach(function (p) {
+      var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i);
+    });
+    document.body.appendChild(f); f.submit();
+    setTimeout(function () { f.remove(); }, 3000);
+  }
+  function liveWin(m) { liveForm(m, '_blank', 'tab'); }
+  function liveMsg(L, tag, text, btns, busy) {
+    L.ov.className = 'lov';
+    L.ov.innerHTML = '<div class="lbox"><div class="tag">' + esc(tag) + '</div><h3>' + esc(L.m.name) + '</h3><p>' + (busy ? '<span class="lspin"></span>' : '') + esc(text) + '</p>'
+      + (btns && btns.length ? '<div class="row">' + btns.map(function (b) { return '<button type="button" data-b="' + b[0] + '"' + (b[2] ? ' class="pri"' : '') + '>' + esc(b[1]) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+    L.ov.querySelectorAll('[data-b]').forEach(function (b) { b.onclick = function () { if (b.dataset.b === 'win') liveWin(L.m); else liveConnect(L.m); }; });
+  }
+  async function liveConnect(m) {
+    var L = LIVE[m.id]; if (!L) return;
+    var run = L.run = (L.run || 0) + 1;
+    L.state = 'wait'; L.sent = 0; clearTimeout(L.t);
+    liveMsg(L, '회사 PC 연결', '회사 PC에 연결하는 중입니다.', [], true);
+    var j = null;
+    try {
+      var ac = new AbortController(), tm = setTimeout(function () { ac.abort(); }, 10000);
+      var r = await fetch(m.live.url + '/__hv/ping', { cache: 'no-store', signal: ac.signal });
+      clearTimeout(tm);
+      j = r.ok ? await r.json() : null;
+    } catch (e) { j = null; }
+    if (run !== L.run) return;
+    if (!j || !j.ok) {
+      L.state = 'off';
+      return liveMsg(L, '연결 안 됨', '회사 PC가 꺼져 있거나 연결이 끊겨 지금은 열 수 없습니다. 회사 PC가 켜져 있을 때 다시 연결해 주세요.', [['re', '다시 연결', true]]);
+    }
+    liveMsg(L, '회사 PC 연결', j.up === false ? '회사 PC에서 프로그램을 켜는 중입니다. 1분 정도 걸릴 수 있습니다.' : '프로그램 화면을 불러오는 중입니다.', [['win', '새 창에서 열기']], true);
+    L.sent = Date.now();
+    liveForm(m, L.f.name, 'frame');
+    L.t = setTimeout(function () {
+      if (run === L.run && L.state === 'wait') liveMsg(L, '응답 늦음', '회사 PC의 응답이 늦습니다. 조금 더 기다리거나 다시 연결해 주세요.', [['re', '다시 연결', true], ['win', '새 창에서 열기']]);
+    }, 90000);
+  }
+  function liveDone(L) { if (L.state === 'ok') return; L.state = 'ok'; clearTimeout(L.t); L.ov.className = 'lov off'; }
+  function showLive(m) {
+    if (LIVE[m.id]) return;
+    var pane = document.createElement('div'); pane.className = 'live';
+    pane.innerHTML = '<iframe name="hvl_' + esc(m.id) + '" title="' + esc(m.name) + '" allow="clipboard-read; clipboard-write; fullscreen"></iframe><div class="lov"></div><button class="sbtn lnew" type="button">새 창</button>';
+    $('main').appendChild(pane); frames[m.id] = pane;
+    var L = LIVE[m.id] = { m: m, pane: pane, f: pane.querySelector('iframe'), ov: pane.querySelector('.lov'), state: '' };
+    pane.querySelector('.lnew').onclick = function () { liveWin(m); };
+    L.f.addEventListener('load', function () {   // 화면 안 로그인이 막혔으면 문지기가 먼저 알려 준다(blocked·bad). 알림 없이 끝까지 열리면 연결된 것
+      if (L.state !== 'wait' || !L.sent) return;
+      setTimeout(function () { if (L.state === 'wait') liveDone(L); }, 300);
+    });
+    liveConnect(m);
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data; if (!d || typeof d !== 'object' || typeof d.hv !== 'string') return;
+    var L = Object.keys(LIVE).map(function (k) { return LIVE[k]; }).find(function (x) { return x.f.contentWindow === e.source; });
+    if (!L || e.origin !== L.m.live.url) return;
+    if (d.hv === 'ready') liveDone(L);
+    else if (d.hv === 'blocked') { L.state = 'blocked'; clearTimeout(L.t); liveMsg(L, '새 창으로 열기', '이 브라우저는 다른 사이트 화면 안에서의 로그인을 막아 두었습니다. 아래 [새 창에서 열기]를 누르면 같은 프로그램이 새 창으로 열립니다.', [['win', '새 창에서 열기', true], ['re', '다시 시도']]); }
+    else if (d.hv === 'bad') { L.state = 'bad'; clearTimeout(L.t); liveMsg(L, '연결 안 됨', '연결 열쇠가 맞지 않습니다. 이 페이지를 새로 고친 뒤 다시 눌러 주세요. 계속되면 관리자에게 알려 주세요.', [['re', '다시 연결', true]]); }
+    else if (d.hv === 'expired' && Date.now() - (L.sent || 0) > 15000) liveConnect(L.m);
+  });
 
   document.addEventListener('keydown', function (e) {
     if (!ME || e.ctrlKey || e.metaKey || e.altKey) return;

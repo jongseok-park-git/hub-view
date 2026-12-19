@@ -6,12 +6,14 @@
 - 처음 한 번 받은 링크로 열면 그 기기·브라우저에서는 다음부터 주소만으로 바로 열립니다.
 - 원본 자료가 바뀌면 업무 런처(tools/hubview_notify.py, 올리기·10분 자동 받기 끝)가 `source.json` 을 고쳐 올리고, Actions(보기 페이지 만들기)가 바로 다시 만들어 올립니다. PC 가 꺼져 있을 때는 1시간마다 스스로 확인합니다.
 - 볼 원본 경로는 `watch.json` 한 곳에 있습니다(런처와 Actions 가 같이 읽음). `source.json` 은 런처가 쓰는 파일이라 손으로 고치지 않습니다.
-- 메뉴는 업무 런처 권한 관리에서 보는 사람에게 체크한 메뉴를 모두 보여 줍니다(관리자 전용 포함). 회사 PC에서만 도는 프로그램(서버 화면)은 이 페이지에서 실행할 수 없어 안내 화면으로 보입니다.
+- 메뉴는 업무 런처 권한 관리에서 보는 사람에게 체크한 메뉴를 모두 보여 줍니다(관리자 전용 포함). 회사 PC에서만 도는 프로그램(서버 화면)은 안내 화면으로 보입니다.
+- 단, `LINK_GATES` 에 적은 프로그램(지금 사업성 검토·토지/건물)은 회사 PC가 켜져 있으면 이 페이지 안에서 원본 그대로 열려 실행됩니다(2026-12-19). 회사 PC 런처의 문지기(8443·10000)가 연결 열쇠를 확인하고, 화면 안 로그인을 막는 브라우저에서는 [새 창에서 열기]로 엽니다. 회사 PC가 꺼져 있으면 '연결 안 됨'으로 보입니다.
 - 빼고 싶은 메뉴가 있으면 `EXCLUDE_MENUS` 에 메뉴 id 를 쉼표로 넣습니다(지금 값 `none` = 빼는 메뉴 없음).
 
 ## 관리
 
-- 비밀값(Settings → Secrets and variables → Actions): `SITE_PASSWORD`, `VIEWER_EMAIL`, `EXCLUDE_MENUS`(선택, 쉼표), `DATA_REPO`, `CODE_REPO`, `DATA_DEPLOY_KEY`, `CODE_DEPLOY_KEY`
+- 비밀값(Settings → Secrets and variables → Actions): `SITE_PASSWORD`, `VIEWER_EMAIL`, `EXCLUDE_MENUS`(선택, 쉼표), `LINK_GATES`(선택, JSON `{"token": 연결 열쇠, "apps": {메뉴 id: 문지기 주소}}`), `DATA_REPO`, `CODE_REPO`, `DATA_DEPLOY_KEY`, `CODE_DEPLOY_KEY`
+- 회사 PC 연결 막기·바꾸기: 런처 `link_logins.json` 의 그 줄을 `"off": true` 로 바꾸면 바로 막힙니다. 열쇠를 바꾸면 `LINK_GATES` 를 고친 뒤 Run workflow(비밀값만 바뀜 때는 자동으로 다시 만들지 않음).
 - 비밀번호 바꾸기: `SITE_PASSWORD` 를 바꾼 뒤 Actions → 보기 페이지 만들기 → Run workflow. 예전 링크는 바로 막히고, 새 링크를 다시 보내야 합니다.
 - 보는 사람 바꾸기: `VIEWER_EMAIL` 을 바꾼 뒤 Run workflow.
 - 자동 확인이 멈췄을 때: 공개 저장소는 60일 동안 활동이 없으면 깃허브가 예약 실행을 멈춥니다. 런처가 자료 버전을 올리는 동안은 멈추지 않고, 런처가 오래 꺼져 멈추면 Actions → 보기 페이지 만들기 → 노란 알림의 Enable workflow 를 누르면 다시 돌아갑니다(빈 커밋 같은 자동 연장은 깃허브 이용약관상 하지 않습니다).

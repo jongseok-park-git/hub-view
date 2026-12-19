@@ -12,7 +12,10 @@
              모두 넣는다(관리자 전용 포함, 2026-12-19 사용자). 정적 화면이 없는 메뉴(이 PC 프로그램·서버 화면)는 안내 화면으로 보인다.
   큰 화면 = 웹 런처처럼 묶인 하위 화면(sf-files)과 큰 그림은 따로 잠가 두고 필요할 때 받는다.
 
-환경변수: SITE_PASSWORD, VIEWER_EMAIL (필수) / EXCLUDE_MENUS(쉼표) / DATA_DIR, CODE_DIR, OUT_DIR / TEST_PLAIN=1(로컬 시험: 잠그지 않고 CDV0)
+  회사 PC 연결 = 사업성 검토·토지/건물처럼 회사 PC에서 도는 프로그램은 LINK_GATES 가 있으면 안내 화면 대신 그 프로그램을 보기 페이지 안에서
+             원본 그대로 연다(2026-12-19 사용자). 연결 열쇠는 잠긴 메뉴 자료(menus.bin) 안에만 들어가고, 회사 PC 문지기는 그 열쇠의 해시만 안다.
+
+환경변수: SITE_PASSWORD, VIEWER_EMAIL (필수) / EXCLUDE_MENUS(쉼표) / LINK_GATES(JSON) / DATA_DIR, CODE_DIR, OUT_DIR / TEST_PLAIN=1(로컬 시험: 잠그지 않고 CDV0)
 기록에는 개수·크기만 남긴다(공개 저장소의 실행 기록은 누구나 볼 수 있음).
 """
 import ast
@@ -77,6 +80,24 @@ h1{font-size:21px;margin:0 0 6px}
 <p class="d">__DESC__</p>
 <div class="note">__NOTE__</div>
 </div></div></body></html>'''
+
+
+def link_gates():
+    """회사 PC 프로그램을 보기 페이지 안에서 원본처럼 여는 연결(2026-12-19).
+    비밀값 LINK_GATES = {"token": 연결 열쇠, "apps": {메뉴 id: 회사 PC 문지기 주소(https)}}. 없거나 형식이 틀리면 지금처럼 안내 화면."""
+    raw = (os.environ.get('LINK_GATES') or '').strip()
+    if not raw:
+        return {}
+    try:
+        d = json.loads(raw)
+        tk = str(d.get('token') or '')
+        if len(tk) < 32 or not re.fullmatch(r'[A-Za-z0-9_-]+', tk):
+            raise ValueError('token')
+        return {str(k): {'url': str(v).rstrip('/'), 'tk': tk} for k, v in (d.get('apps') or {}).items()
+                if ID_RX.match(str(k)) and re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?/?', str(v))}
+    except Exception as e:
+        say(f'[참고] LINK_GATES 형식이 맞지 않아 회사 PC 연결 없이 만듭니다({type(e).__name__})')
+        return {}
 
 
 def guide_html(m, kind):
@@ -301,6 +322,7 @@ def main():
     ids = [m['id'] for m in dm]
     apps, _memo = viewer_apps(email, ids)          # 2026-12-19 사용자: 화면에 보는 사람 이름(메모)은 넣지 않는다
     exclude = {x.strip() for x in (os.environ.get('EXCLUDE_MENUS') or '').split(',') if x.strip()}
+    gates = link_gates()
     mdir = os.path.join(DATA, 'menus')
     have = lambda i: os.path.isfile(os.path.join(mdir, i + '.html'))
     data_menus = jload(os.path.join(DATA, 'menus.json'), {}) or {}
@@ -322,6 +344,9 @@ def main():
             if not subs:
                 continue
             item['sub'] = subs
+        elif m['id'] in gates:                    # 2026-12-19 사용자: 회사 PC 프로그램(사업성 검토·토지/건물)도 원본처럼 실행
+            item['live'] = gates[m['id']]
+            item['updated'] = ''
         elif m['id'] not in usable:
             guide[m['id']] = item['pc'] = 'pc' if m.get('local') else 'web'
             item['updated'] = ''
@@ -451,7 +476,7 @@ def main():
     built = datetime.datetime.now(KST).strftime('%Y-%m-%d %H:%M')
     info = {'title': TITLE, 'built': built, 'ver': ver, 'published': str(data_menus.get('published') or ''), 'menus': menus}
     write(os.path.join(OUT, 'menus.bin'), S.seal(json.dumps(info, ensure_ascii=False).encode('utf-8')))
-    say(f'메뉴 화면 {len(files)}개(안내 화면 {len(guide)}개) · 하위 화면 {parts_n}개 · 그림 {imgs_n}개 잠금 · 원본 {raw_total / 1048576:.1f}MB → '
+    say(f'메뉴 화면 {len(files)}개(안내 화면 {len(guide)}개 · 회사 PC 연결 {sum(1 for x in menus if x.get("live"))}개) · 하위 화면 {parts_n}개 · 그림 {imgs_n}개 잠금 · 원본 {raw_total / 1048576:.1f}MB → '
         f'잠긴 파일 {S.bytes / 1048576:.1f}MB · 글꼴 {len(fonts)}개 · {built}')
 
 
