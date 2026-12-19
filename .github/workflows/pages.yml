@@ -1,8 +1,10 @@
 name: 보기 페이지 만들기
 
 on:
+  # 원본이 바뀌면 업무 런처(tools/hubview_notify.py)가 source.json 을 고쳐 올려 바로 다시 만든다(아래 push).
+  # 예약 실행(1시간마다)은 PC 가 꺼져 있을 때(클라우드 뉴스·웹 런처에서 바뀐 것)의 대비.
   schedule:
-    - cron: '7,27,47 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       force:
@@ -16,6 +18,8 @@ on:
       - 'shell.html'
       - 'view.html'
       - 'layout.json'
+      - 'watch.json'
+      - 'source.json'
       - '.github/workflows/pages.yml'
 
 permissions:
@@ -70,7 +74,7 @@ jobs:
         env:
           DATA_REPO: ${{ secrets.DATA_REPO }}
           CODE_REPO: ${{ secrets.CODE_REPO }}
-          FORCE: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.force)) && 'yes' || 'no' }}
+          FORCE: ${{ (github.event_name == 'workflow_dispatch' && inputs.force) && 'yes' || 'no' }}
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
           set -euo pipefail
@@ -79,10 +83,15 @@ jobs:
           GIT_SSH_COMMAND="ssh -i $HOME/.ssh/code_key -o IdentitiesOnly=yes" git clone -q --depth 1 --filter=blob:none --no-checkout "git@github.com:${CODE_REPO}.git" _code
           git -C _data config core.sshCommand "ssh -i $HOME/.ssh/data_key -o IdentitiesOnly=yes"
           git -C _code config core.sshCommand "ssh -i $HOME/.ssh/code_key -o IdentitiesOnly=yes"
+          # 볼 경로는 watch.json 한 곳에서 읽는다(업무 런처 tools/hubview_notify.py 도 같은 파일).
+          DATA_PATHS=$(python3 -c "import json; print(' '.join(json.load(open('watch.json'))['data']))")
+          CODE_PATHS=$(python3 -c "import json; print(' '.join(json.load(open('watch.json'))['code']))")
+          { echo "DATA_PATHS=$DATA_PATHS"; echo "CODE_PATHS=$CODE_PATHS"; } >> "$GITHUB_ENV"
           ids() { local r=$1; shift; for p in "$@"; do git -C "$r" rev-parse "HEAD:$p" 2>/dev/null || echo "-"; done | tr '\n' ' '; }
-          d=$(ids _data menus menus.json access.json pc_access.json)
-          c=$(ids _code web/web_server.py web/recolor.py hub/theme hub/fonts)
-          f=$(cat build.py shell.html view.html layout.json .github/workflows/pages.yml | sha256sum | cut -c1-16)
+          d=$(ids _data $DATA_PATHS)
+          c=$(ids _code $CODE_PATHS)
+          # push(틀 파일·source.json)도 같은 비교 → 예약 실행이 이미 만든 내용이면 다시 만들지 않는다. 틀 파일이 바뀌면 f 가 달라져 다시 만든다.
+          f=$(cat build.py shell.html view.html layout.json watch.json .github/workflows/pages.yml | sha256sum | cut -c1-16)
           state=$(printf '%s|%s|%s' "$d" "$c" "$f" | sha256sum | cut -c1-24)
           live=$(curl -fsS --max-time 20 "$SITE/v.txt?t=$(date +%s)" 2>/dev/null || true)
           if [ "$FORCE" = "yes" ] || [ "$state" != "$live" ]; then changed=yes; else changed=no; fi
@@ -94,9 +103,11 @@ jobs:
         if: steps.check.outputs.changed == 'yes'
         run: |
           set -euo pipefail
-          git -C _data sparse-checkout set --no-cone '/menus/' '/menus.json' '/access.json' '/pc_access.json'
+          # watch.json 경로만 받는다(폴더는 끝에 / 를 붙여 그 아래 전체).
+          pat() { local r=$1; shift; for p in "$@"; do if [ "$(git -C "$r" ls-tree HEAD -- "$p" | awk '{print $2}')" = tree ]; then echo "/$p/"; else echo "/$p"; fi; done; }
+          git -C _data sparse-checkout set --no-cone $(pat _data $DATA_PATHS)
           git -C _data checkout -q
-          git -C _code sparse-checkout set --no-cone '/web/web_server.py' '/web/recolor.py' '/hub/theme/' '/hub/fonts/'
+          git -C _code sparse-checkout set --no-cone $(pat _code $CODE_PATHS)
           git -C _code checkout -q
 
       - uses: actions/setup-python@v5
@@ -127,7 +138,8 @@ jobs:
         run: rm -rf "$HOME/.ssh/data_key" "$HOME/.ssh/code_key" _data _code
 
       # 60일 동안 이 저장소에 활동이 없으면 깃허브가 예약 실행을 멈춘다(공개 저장소 규칙).
-      # 빈 커밋·API 로 이 규칙을 피하는 방법은 깃허브가 이용약관 위반으로 본다(keepalive-workflow 차단, 2025-04) → 넣지 않는다.
+      # 업무 런처가 원본이 바뀔 때마다 source.json 을 올리므로 런처가 도는 동안은 멈추지 않는다.
+      # 빈 커밋·API 로 이 규칙만 피하는 방법은 깃허브가 이용약관 위반으로 본다(keepalive-workflow 차단, 2025-04) → 넣지 않는다.
       # 멈추면 Actions → 보기 페이지 만들기 → Enable workflow (README).
 
   deploy:
