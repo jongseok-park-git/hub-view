@@ -286,14 +286,14 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     box.querySelector('[data-c=win]').onclick = function () { if (m.live) return liveWin(m); var f = visibleFrame(); window.open(src(f ? (f.dataset.app || m.id) : m.id), '_blank', 'noopener'); };
   }
 
-  // ── 회사 PC 프로그램(사업성 검토·토지/건물): 원본 화면을 이 페이지 안에서 그대로 연다(2026-12-19) ──
+  // ── 회사 PC 프로그램(사업성 검토·토지/건물, 케어포 현황 등 덧붙인 프로그램은 문지기주소/__a/<id>/): 원본 화면을 이 페이지 안에서 그대로 연다(2026-12-19) ──
   // 연결 열쇠(m.live.tk)는 잠긴 메뉴 자료 안에만 있다. 회사 PC 문지기에 POST 로 보내 로그인하고(주소창·기록에 남지 않음),
   // 화면 안 로그인(쿠키)을 막는 브라우저면 [새 창에서 열기]로 같은 화면을 새 창에 연다.
   var LIVE = {};
   function liveForm(m, target, mode) {
     var f = document.createElement('form');
     f.method = 'POST'; f.action = m.live.url + '/__hv/login'; f.target = target; f.style.display = 'none';
-    [['token', m.live.tk], ['to', '/'], ['m', mode]].forEach(function (p) {
+    [['token', m.live.tk], ['to', m.live.to || '/'], ['m', mode]].forEach(function (p) {
       var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i);
     });
     document.body.appendChild(f); f.submit();
@@ -317,7 +317,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     var j = null;
     try {
       var ac = new AbortController(), tm = setTimeout(function () { ac.abort(); }, 30000);
-      var r = await fetch(m.live.url + '/__hv/ping', { cache: 'no-store', signal: ac.signal });
+      var r = await fetch(m.live.url + '/__hv/ping' + (m.live.a ? '?a=' + encodeURIComponent(m.live.a) : ''), { cache: 'no-store', signal: ac.signal });
       clearTimeout(tm);
       j = r.ok ? await r.json() : null;
     } catch (e) { j = null; }

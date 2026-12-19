@@ -93,11 +93,33 @@ def link_gates():
         tk = str(d.get('token') or '')
         if len(tk) < 32 or not re.fullmatch(r'[A-Za-z0-9_-]+', tk):
             raise ValueError('token')
-        return {str(k): {'url': str(v).rstrip('/'), 'tk': tk} for k, v in (d.get('apps') or {}).items()
-                if ID_RX.match(str(k)) and re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?/?', str(v))}
+        out = {str(k): {'url': str(v).rstrip('/'), 'tk': tk} for k, v in (d.get('apps') or {}).items()
+               if ID_RX.match(str(k)) and re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?/?', str(v))}
     except Exception as e:
         say(f'[참고] LINK_GATES 형식이 맞지 않아 회사 PC 연결 없이 만듭니다({type(e).__name__})')
         return {}
+    for k, v in mount_gates(tk, {x['url'] for x in out.values()}).items():
+        out.setdefault(k, v)
+    return out
+
+
+def mount_gates(tk, known):
+    """2026-12-19 사용자: "지점 요양원의 대쉬보드 등의 기능들이 모두 제대로 작동하게".
+    회사 PC 공개 포트는 세 개뿐이라 다른 PC 프로그램(케어포 현황·근무 등)은 문지기 하나에 /__a/<메뉴 id>/ 로 덧붙여 연다.
+    런처 access.json 의 proxies.<키>.mount 목록과 public_urls.<키>(LINK_GATES 에 있는 문지기 주소만)로 만든다."""
+    acc = jload(os.path.join(CODE, 'access.json'), {}) or {}
+    pu = acc.get('public_urls') or {}
+    out = {}
+    for k, sp in (acc.get('proxies') or {}).items():
+        if str(k).startswith('_') or not isinstance(sp, dict):
+            continue
+        base = str(pu.get(k) or '').rstrip('/')
+        if base not in known:
+            continue
+        for mid in sp.get('mount') or []:
+            if isinstance(mid, str) and ID_RX.match(mid):
+                out.setdefault(mid, {'url': base, 'tk': tk, 'to': '/__a/' + mid + '/', 'a': mid})
+    return out
 
 
 def guide_html(m, kind):
