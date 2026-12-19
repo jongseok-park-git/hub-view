@@ -121,6 +121,7 @@ jobs:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           VIEWER_EMAIL: ${{ secrets.VIEWER_EMAIL }}
           EXCLUDE_MENUS: ${{ secrets.EXCLUDE_MENUS }}
+          LINK_GATES: ${{ secrets.LINK_GATES }}
           STATE: ${{ steps.check.outputs.state }}
         run: |
           set -euo pipefail
