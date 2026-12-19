@@ -1,0 +1,133 @@
+name: 보기 페이지 만들기
+
+on:
+  schedule:
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '바뀐 것이 없어도 새로 만들기(비밀번호·보는 사람을 바꾼 뒤)'
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths:
+      - 'build.py'
+      - 'shell.html'
+      - 'view.html'
+      - 'layout.json'
+      - '.github/workflows/pages.yml'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 비공개 저장소 열쇠 준비
+        env:
+          DATA_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
+          CODE_KEY: ${{ secrets.CODE_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DATA_KEY" > "$HOME/.ssh/data_key"
+          printf '%s\n' "$CODE_KEY" > "$HOME/.ssh/code_key"
+          chmod 600 "$HOME/.ssh/data_key" "$HOME/.ssh/code_key"
+          curl -fsSL https://api.github.com/meta | python3 -c "import json,sys; print('\n'.join('github.com ' + k for k in json.load(sys.stdin)['ssh_keys']))" > "$HOME/.ssh/known_hosts"
+
+      - name: 바뀐 것 확인
+        id: check
+        env:
+          DATA_REPO: ${{ secrets.DATA_REPO }}
+          CODE_REPO: ${{ secrets.CODE_REPO }}
+          FORCE: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.force)) && 'yes' || 'no' }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/data_key -o IdentitiesOnly=yes" git clone -q --depth 1 --filter=blob:none --no-checkout "git@github.com:${DATA_REPO}.git" _data
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/code_key -o IdentitiesOnly=yes" git clone -q --depth 1 --filter=blob:none --no-checkout "git@github.com:${CODE_REPO}.git" _code
+          git -C _data config core.sshCommand "ssh -i $HOME/.ssh/data_key -o IdentitiesOnly=yes"
+          git -C _code config core.sshCommand "ssh -i $HOME/.ssh/code_key -o IdentitiesOnly=yes"
+          ids() { local r=$1; shift; for p in "$@"; do git -C "$r" rev-parse "HEAD:$p" 2>/dev/null || echo "-"; done | tr '\n' ' '; }
+          d=$(ids _data menus menus.json access.json pc_access.json)
+          c=$(ids _code web/web_server.py web/recolor.py hub/theme hub/fonts)
+          f=$(cat build.py shell.html view.html layout.json .github/workflows/pages.yml | sha256sum | cut -c1-16)
+          state=$(printf '%s|%s|%s' "$d" "$c" "$f" | sha256sum | cut -c1-24)
+          live=$(curl -fsS --max-time 20 "$SITE/v.txt?t=$(date +%s)" 2>/dev/null || true)
+          if [ "$FORCE" = "yes" ] || [ "$state" != "$live" ]; then changed=yes; else changed=no; fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          echo "새로 만들기: $changed"
+
+      - name: 자료 받기
+        if: steps.check.outputs.changed == 'yes'
+        run: |
+          set -euo pipefail
+          git -C _data sparse-checkout set --no-cone '/menus/' '/menus.json' '/access.json' '/pc_access.json'
+          git -C _data checkout -q
+          git -C _code sparse-checkout set --no-cone '/web/web_server.py' '/web/recolor.py' '/hub/theme/' '/hub/fonts/'
+          git -C _code checkout -q
+
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.changed == 'yes'
+        with:
+          python-version: '3.12'
+
+      - name: 만들기(메뉴마다 잠금)
+        if: steps.check.outputs.changed == 'yes'
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          VIEWER_EMAIL: ${{ secrets.VIEWER_EMAIL }}
+          EXCLUDE_MENUS: ${{ secrets.EXCLUDE_MENUS }}
+          STATE: ${{ steps.check.outputs.state }}
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --disable-pip-version-check "cryptography>=42"
+          python build.py
+          printf '%s' "$STATE" > _site/v.txt
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.changed == 'yes'
+        with:
+          path: _site
+
+      - name: 열쇠 지우기
+        if: always()
+        run: rm -rf "$HOME/.ssh/data_key" "$HOME/.ssh/code_key" _data _code
+
+      - name: 예약 실행 유지(60일 규칙)
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 40 * 86400 )) ]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit --allow-empty -q -m '예약 실행 유지'
+            git push -q
+          fi
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
