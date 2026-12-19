@@ -15,6 +15,8 @@
   회사 PC 연결 = 사업성 검토·토지/건물처럼 회사 PC에서 도는 프로그램은 LINK_GATES 가 있으면 안내 화면 대신 그 프로그램을 보기 페이지 안에서
              원본 그대로 연다(2026-12-19 사용자). 연결 열쇠는 잠긴 메뉴 자료(menus.bin) 안에만 들어가고, 회사 PC 문지기는 그 열쇠의 해시만 안다.
 
+  늘 빼는 메뉴 = NEVER_MENUS(업무일지, 2026-12-19 사용자 "업무일지는 열지마"). 없는 주소는 404.html 이 처음 화면으로 보낸다.
+
 환경변수: SITE_PASSWORD, VIEWER_EMAIL (필수) / EXCLUDE_MENUS(쉼표) / LINK_GATES(JSON) / DATA_DIR, CODE_DIR, OUT_DIR / TEST_PLAIN=1(로컬 시험: 잠그지 않고 CDV0)
 기록에는 개수·크기만 남긴다(공개 저장소의 실행 기록은 누구나 볼 수 있음).
 """
@@ -54,6 +56,17 @@ CSS_URL_RX = re.compile(r'''url\(\s*(['"]?)/hub/(fonts|theme)/([^)'"?#]+)([^)'"]
 STATIC_CSS = {
     'news': '#chatBtn,#addBtn,#refreshBtn,#newsStatus{display:none!important}',
 }
+# 2026-12-19 사용자: "업무일지는 열지마" — 권한 관리에서 체크돼 있어도 보기 페이지에는 넣지 않는다(EXCLUDE_MENUS 와 별개로 늘 뺌)
+NEVER_MENUS = {'worklog'}
+# 2026-12-19: 링크 끝에 괄호·글자가 붙어 없는 주소(예: /hub-view/)를)로 열리면 깃허브 404 대신 처음 화면으로 보낸다(#k= 열쇠는 그대로 넘김)
+NOT_FOUND_HTML = '''<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><title>__TITLE__</title>
+<script>(function () { var s = location.pathname.split('/')[1]; location.replace('/' + (s ? s + '/' : '') + location.hash); })();</script>
+<style>body{margin:0;background:#F1F3F6;color:#161B22;font-family:'Pretendard','Malgun Gothic',system-ui,sans-serif}p{max-width:560px;margin:60px auto;padding:0 20px;font-size:15px;line-height:1.7}a{color:#1F3A5F}</style>
+</head><body><p>처음 화면으로 이동합니다. 넘어가지 않으면 <a href="/" id="go">여기</a>를 눌러 주세요.</p>
+<script>(function () { var s = location.pathname.split('/')[1]; document.getElementById('go').href = '/' + (s ? s + '/' : ''); })();</script>
+</body></html>'''
 
 # 정적 화면이 없는 메뉴(이 PC 프로그램·서버 화면)의 안내 화면 — 업무 화면 표준(회색 바탕·흰 카드·남색 글자, 이모지 없음), 색은 테마 변수
 GUIDE_NOTE = {
@@ -343,7 +356,7 @@ def main():
     dm = [dict(m) for m in default_menus() if isinstance(m, dict) and ID_RX.match(str(m.get('id') or ''))]
     ids = [m['id'] for m in dm]
     apps, _memo = viewer_apps(email, ids)          # 2026-12-19 사용자: 화면에 보는 사람 이름(메모)은 넣지 않는다
-    exclude = {x.strip() for x in (os.environ.get('EXCLUDE_MENUS') or '').split(',') if x.strip()}
+    exclude = {x.strip() for x in (os.environ.get('EXCLUDE_MENUS') or '').split(',') if x.strip()} | NEVER_MENUS
     gates = link_gates()
     mdir = os.path.join(DATA, 'menus')
     have = lambda i: os.path.isfile(os.path.join(mdir, i + '.html'))
@@ -492,6 +505,7 @@ def main():
             s = s.replace(k, v)
         write(os.path.join(OUT, dst), s)
     write(os.path.join(OUT, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
+    write(os.path.join(OUT, '404.html'), NOT_FOUND_HTML.replace('__TITLE__', TITLE))
     write(os.path.join(OUT, '.nojekyll'), b'')
     # ver = 메뉴 목록·화면 파일 내용이 같으면 같은 값(화면의 '새 자료' 알림은 이것이 바뀔 때만)
     ver = hashlib.sha256(json.dumps([sorted(HASHES.items()), menus], ensure_ascii=False).encode('utf-8')).hexdigest()[:16]
