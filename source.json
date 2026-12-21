@@ -1,4 +1,4 @@
 {
  "_설명": "업무 런처(tools/hubview_notify.py)가 쓰는 파일 — 보기 페이지를 만들 원본(watch.json 경로)의 버전 값. 바뀌면 Actions 가 바로 다시 만든다. 손으로 고치지 않기.",
- "src": "9543a1823a35243a37b201c3"
+ "src": "9570bb5c6a4717b1eb4f4430"
 }
