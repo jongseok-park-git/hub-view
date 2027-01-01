@@ -57,7 +57,7 @@ STATIC_CSS = {
     'news': '#chatBtn,#addBtn,#refreshBtn,#newsStatus{display:none!important}',
 }
 # 2026-12-19 사용자: "업무일지는 열지마" — 권한 관리에서 체크돼 있어도 보기 페이지에는 넣지 않는다(EXCLUDE_MENUS 와 별개로 늘 뺌)
-NEVER_MENUS = {'worklog'}
+NEVER_MENUS = {'worklog', 'duty', 'consult', 'cfcheck'}      # 2027-01-01 사용자: 셋을 더 뺌
 # 2026-12-19: 링크 끝에 괄호·글자가 붙어 없는 주소(예: /hub-view/)를)로 열리면 깃허브 404 대신 처음 화면으로 보낸다(#k= 열쇠는 그대로 넘김)
 NOT_FOUND_HTML = '''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
